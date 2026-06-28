@@ -1,6 +1,11 @@
 {
   "name": "sheets",
   "packageManager": "yarn@4.4.1",
+  "scripts": {
+    "lint:check": "biome check",
+    "ts:check": "tsc -p tsconfig.json --noEmit",
+    "check": "npm run lint:check && npm run ts:check"
+  },
   "workspaces": {
     "packages": [
       "sheets/*"
@@ -9,5 +14,8 @@
   "devDependencies": {
     "@biomejs/biome": "^2.5.1",
     "typescript": "^6.0.3"
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true
   }
 }
