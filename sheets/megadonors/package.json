@@ -1,0 +1,23 @@
+{
+  "name": "scripts",
+  "packageManager": "yarn@4.4.1",
+  "scripts": {
+    "clean:dist": "rm -rf _dist && mkdir -p _dist",
+    "clean:remote": "rm -rf _remote && mkdir -p _remote",
+    "lint:check": "biome check",
+    "ts:check": "tsc -p tsconfig.json --noEmit",
+    "check": "yarn lint:check && yarn ts:check",
+    "build": "yarn check && yarn clean:dist && node esbuild.config.mjs",
+    "clasp": "clasp --user $(basename $PWD)",
+    "clasp:pull": "yarn clean:remote && yarn clasp --project .clasp.pull.json",
+    "clasp:push": "yarn build && yarn clasp push",
+    "clasp:deploy": "yarn clasp:push && yarn clasp deploy",
+    "clasp:run": "yarn clasp run",
+    "clasp:login": "yarn clasp login --creds ../../.secrets/clasp-creds.json --use-project-scopes --include-clasp-scopes"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.3.0",
+    "@types/google-apps-script": "^2.0.11",
+    "esbuild": "^0.28.1"
+  }
+}

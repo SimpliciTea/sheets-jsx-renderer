@@ -1,0 +1,72 @@
+const getNamedRange = (name: string) => {
+  const rootSheet = getRootSheet();
+
+  const range = rootSheet.getRangeByName(name);
+  if (!range) throw new Error(`Expected named range: '${name}', found null`);
+
+  return range;
+};
+
+const getColFromRange = <T>(
+  range: Range,
+  colNumber: number,
+  skipHeaderRow = false,
+): T[] => {
+  return range
+    .getValues()
+    .slice(skipHeaderRow ? 1 : 0)
+    .map((row) => row[colNumber - 1]);
+};
+
+let rootSheetRef: Spreadsheet | null = null;
+const getRootSheet = () => {
+  if (!rootSheetRef) rootSheetRef = SpreadsheetApp.getActiveSpreadsheet();
+  return rootSheetRef;
+};
+
+let coverSheetRef: Sheet | null = null;
+const getCoverSheet = () => {
+  if (!coverSheetRef) coverSheetRef = getRootSheet().getSheets()[0];
+  return coverSheetRef;
+};
+
+const sheetRefs: Record<string, Sheet> = {};
+const getNamedSheet = (name: string) => {
+  if (!sheetRefs[name]) {
+    const sheet = getRootSheet().getSheetByName(name);
+    if (!sheet) throw new Error(`Could not find sheet by name: '${name}'`);
+
+    sheetRefs[name] = sheet;
+  }
+
+  return sheetRefs[name];
+};
+
+type A1Tuple = [a: string | number, b?: string | number];
+const makeA1 = (startComponent: A1Tuple, endComponent?: A1Tuple) => {
+  const start = startComponent.filter((v) => v !== undefined).join("");
+  const end = endComponent?.filter((v) => v !== undefined).join("");
+
+  return end ? `${start}:${end}` : start;
+};
+
+const colIndex = (colA: string) => {
+  if (!/^[A-Z]+$/.test(colA))
+    throw new Error(`Expected column a1 identifier, received: ${colA}`);
+
+  return colA
+    .split("")
+    .reverse()
+    .reduce((acc, charStr, pow) => {
+      const count = charStr.charCodeAt(0) - 64;
+      return acc + Math.pow(26, pow) * count;
+    }, 0);
+};
+
+const assertUnreachable = (value: never): never => {
+  throw new Error(`Unreachable code block: ${String(value)}`);
+};
+
+const getRangeA1 = (sheet: Sheet, rangeA1: ) => {
+
+}
