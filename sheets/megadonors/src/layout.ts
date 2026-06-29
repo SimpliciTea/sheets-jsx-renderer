@@ -1,5 +1,11 @@
-import type { ColA } from './types';
-import { colAToN, getCoverSheet, getRootSheet, makeA1, maybeColAToIndex } from "./utils";
+import type { ColA } from "./types";
+import {
+  colAToN,
+  getCoverSheet,
+  getRootSheet,
+  makeA1,
+  maybeColAToIndex,
+} from "./utils";
 
 /**
  * Notes/thoughts:
@@ -9,81 +15,126 @@ import { colAToN, getCoverSheet, getRootSheet, makeA1, maybeColAToIndex } from "
 const DEFAULT_COL_WIDTH = 100;
 const DEFAULT_ROW_HEIGHT = 21;
 
-const config = {
-  defaultCellSize: 10,
-  paddingCellSize: 10,
+type LayoutGridSpan = {
+  start: number;
+  cellSize: number;
+  end?: number;
+  pad?: number;
 };
 
-type Region = {
-  colStart: number;
-  colEnd?: number;
-  rowStart: number;
-  rowEnd?: number;
-};
-
-type LayoutRegion = Region & {
+type LayoutRegion = {
   // -> TODO: RegionDef?
   name: string;
-  padX?: number;
-  padY?: number;
-  colWidth: number;
-  rowHeight: number;
+  cols: LayoutGridSpan;
+  rows: LayoutGridSpan;
 };
 
 // TODO: validate layout region defs
 const regions: Record<string, LayoutRegion> = {
   sidebar: {
     name: "sidebar",
-    padX: 10,
-    padY: 10,
-    colStart: colAToN("A"),
-    colEnd: colAToN("R"),
-    colWidth: 10,
-    rowStart: 1,
-    rowHeight: DEFAULT_ROW_HEIGHT,
+    cols: { start: colAToN("A"), end: colAToN("R"), cellSize: 20, pad: 10 },
+    rows: { start: 1, cellSize: DEFAULT_ROW_HEIGHT, pad: 10 },
+  },
+  content: {
+    name: "content",
+    cols: { start: colAToN("S"), pad: 10, cellSize: DEFAULT_COL_WIDTH },
+    rows: { start: 1, cellSize: DEFAULT_ROW_HEIGHT, pad: 10 },
   },
 } satisfies Record<string, LayoutRegion>;
 
-const getRegionRange = (sheet: Sheet, { rowStart, rowEnd, colStart, colEnd }: Region) => {
-  
-  const rangeA1 = makeA1([colStart, rowStart], [colEnd, rowEnd])
-  return sheet.getRange(rangeA1)
-}
-
-type GridSizeTuple = [
-  start: number,
-  span: number,
-  size: number,
-]
-
+// TODO: diff existing layout dims
 const applyDashboardLayout = () => {
-  const rootSheet = getRootSheet();
-  const coverSheet = getCoverSheet();
-
-  for (const regionName in regions) {
-    const region = regions[regionName];
-
-    const range = getRegionRange(coverSheet, region);
-  }
+  const { colTuples, rowTuples } = parseLayoutTuples();
+  applyLayoutTuples(colTuples, rowTuples);
 };
 
-const getRangeSizeTuples = ({rowStart, rowEnd, rowHeight, colStart, colEnd, colWidth, padX, padY, name}: LayoutRegion) => {
-  const colDefs: GridSizeTuple[] = []
-  const rowDefs: GridSizeTuple[] = []
-  const [colStartI, colEndI] = [colAToN(colStart), maybeColAToIndex(colEnd)]
-  const colSpan = colEndI !== undefined ? colEnd - colStart 
+const parseLayoutTuples = () => {
+  const colTuples: GridSpanTuple[] = [];
+  const rowTuples: GridSpanTuple[] = [];
 
-  if (padX) {
-    colDefs.push([colStartI, colStartI + 1])
-    colDefs.
-    if (colEndI)
+  for (const region of Object.values(regions)) {
+    colTuples.concat(parseGridSpanTuples(region.cols));
+    rowTuples.concat(parseGridSpanTuples(region.rows));
   }
-}
 
-const checkRangeCollision = () => {
+  const conflicts = [colTuples, rowTuples].flatMap(
+    sortAndValidateLayoutTupleSet,
+  );
 
-}
+  if (conflicts.length) {
+    console.log({ conflicts });
+    throw new Error(`LayoutRegion configurations conflicts detected`);
+  }
 
-const collectGridSizing = {
+  return { colTuples, rowTuples };
+};
 
-}
+// 0 span === unbounded
+type GridSpanTuple = [
+  start: number,
+  span: number,
+  cellSize: number,
+  tag?: string,
+];
+
+const parseGridSpanTuples = (
+  { start, end, cellSize, pad }: LayoutGridSpan,
+  tag?: string,
+) => {
+  const tuples: GridSpanTuple[] = [];
+  const span = end === undefined ? 0 : end - start;
+
+  if (pad) {
+    tuples.push([start, 1, pad]);
+
+    if (span) {
+      tuples.push([start + 1, span - 2, cellSize]);
+      tuples.push([start + span, 1, pad]);
+    } else {
+      tuples.push([start + 1, 0, cellSize]);
+    }
+  } else {
+    tuples.push([start, span, cellSize]);
+  }
+
+  return tuples.map((tuple) => {
+    tuple[3] = tag;
+    return tuple;
+  });
+};
+
+// TODO: Only final tuple in range may be unbounded?
+const sortAndValidateLayoutTupleSet = (tupleSet: GridSpanTuple[]) => {
+  const conflicts: [GridSpanTuple, GridSpanTuple][] = [];
+
+  tupleSet.sort(([aStart], [bStart]) => aStart - bStart);
+
+  for (const [i, tuple] of tupleSet.entries()) {
+    const [start, span, cellSize] = tuple;
+    const end = span ? start + span - 1 : undefined;
+
+    for (const nextTuple of tupleSet.slice(i + 1)) {
+      const [nextStart, _, nextCellSize] = nextTuple;
+
+      if (end && end < nextStart) break;
+
+      if (cellSize !== nextCellSize) {
+        conflicts.push([tuple, nextTuple]);
+      }
+    }
+  }
+
+  return conflicts;
+};
+
+const applyLayoutTuples = (
+  colTuples: GridSpanTuple[],
+  rowTuples: GridSpanTuple[],
+) => {
+  const coverSheet = getCoverSheet();
+
+  for (const [start, span, cellSize] of colTuples) {
+    coverSheet.setColumnWidths();
+  }
+};
