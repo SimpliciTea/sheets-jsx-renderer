@@ -26,7 +26,7 @@ type UpperLetter =
   | "Y"
   | "Z";
 
-type ColA =
+export type ColA =
   | UpperLetter
   | `${UpperLetter}${UpperLetter}`
   | `${UpperLetter}${UpperLetter}${UpperLetter}`;

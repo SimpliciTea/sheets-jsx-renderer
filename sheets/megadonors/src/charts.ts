@@ -1,3 +1,13 @@
+import {
+  assertUnreachable,
+  colAToN,
+  getColFromRange,
+  getCoverSheet,
+  getNamedRange,
+  getNamedSheet,
+  makeA1,
+} from "./utils";
+
 /**
  * TODO:
  * - add back metadata data-sheet range writer
@@ -140,8 +150,8 @@ const renderCycleChartSeries = (
 
   const cycleColIncrement =
     layout.cycleSeries.cycleRowSpan + layout.cycleSeries.cycleRowGutter + 1;
-  const top40ColIndex = colIndex(layout.top40Charts.colStart);
-  const aggColIndex = colIndex(layout.top100AggCharts.colStart);
+  const top40ColIndex = colAToN(layout.top40Charts.colStart);
+  const aggColIndex = colAToN(layout.top100AggCharts.colStart);
 
   for (const [i, cycle] of cycles.entries()) {
     const headerRow = layout.cycleSeries.rowStart + cycleColIncrement * i;

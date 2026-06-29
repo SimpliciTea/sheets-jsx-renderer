@@ -1,4 +1,4 @@
-const getNamedRange = (name: string) => {
+export const getNamedRange = (name: string) => {
   const rootSheet = getRootSheet();
 
   const range = rootSheet.getRangeByName(name);
@@ -7,7 +7,7 @@ const getNamedRange = (name: string) => {
   return range;
 };
 
-const getColFromRange = <T>(
+export const getColFromRange = <T>(
   range: Range,
   colNumber: number,
   skipHeaderRow = false,
@@ -19,19 +19,19 @@ const getColFromRange = <T>(
 };
 
 let rootSheetRef: Spreadsheet | null = null;
-const getRootSheet = () => {
+export const getRootSheet = () => {
   if (!rootSheetRef) rootSheetRef = SpreadsheetApp.getActiveSpreadsheet();
   return rootSheetRef;
 };
 
 let coverSheetRef: Sheet | null = null;
-const getCoverSheet = () => {
+export const getCoverSheet = () => {
   if (!coverSheetRef) coverSheetRef = getRootSheet().getSheets()[0];
   return coverSheetRef;
 };
 
 const sheetRefs: Record<string, Sheet> = {};
-const getNamedSheet = (name: string) => {
+export const getNamedSheet = (name: string) => {
   if (!sheetRefs[name]) {
     const sheet = getRootSheet().getSheetByName(name);
     if (!sheet) throw new Error(`Could not find sheet by name: '${name}'`);
@@ -42,15 +42,19 @@ const getNamedSheet = (name: string) => {
   return sheetRefs[name];
 };
 
-type A1Tuple = [a: string | number, b?: string | number];
-const makeA1 = (startComponent: A1Tuple, endComponent?: A1Tuple) => {
+type A1Tuple = [col: string, row?: number] | [row: number];
+type MaybeA1Tuple = [col?: string, row?: number] | [col?: number];
+export const makeA1 = (
+  startComponent: A1Tuple,
+  endComponent?: MaybeA1Tuple,
+) => {
   const start = startComponent.filter((v) => v !== undefined).join("");
   const end = endComponent?.filter((v) => v !== undefined).join("");
 
   return end ? `${start}:${end}` : start;
 };
 
-const colIndex = (colA: string) => {
+export const colAToN = (colA: string) => {
   if (!/^[A-Z]+$/.test(colA))
     throw new Error(`Expected column a1 identifier, received: ${colA}`);
 
@@ -63,10 +67,21 @@ const colIndex = (colA: string) => {
     }, 0);
 };
 
-const assertUnreachable = (value: never): never => {
-  throw new Error(`Unreachable code block: ${String(value)}`);
+export const colNToA = (colN: number) => {
+  if (colN < 1) throw new Error(`Expected column n > 0, received: ${colN}`);
+
+  let colA = "";
+  let n = colN;
+
+  while (n > 0) {
+    n -= 1;
+    colA = String.fromCharCode(65 + (n % 26)) + colA;
+    n = Math.floor(n / 26);
+  }
 };
 
-const getRangeA1 = (sheet: Sheet, rangeA1: ) => {
+export const maybeColAToIndex = (colA?: string) => (colA ? colAToN : undefined);
 
-}
+export const assertUnreachable = (value: never): never => {
+  throw new Error(`Unreachable code block: ${String(value)}`);
+};
