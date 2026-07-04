@@ -4,7 +4,7 @@ import { build } from "esbuild";
 const outDir = "_dist";
 
 await build({
-  entryPoints: ["src/charts.ts"],
+  entryPoints: ["src/entrypoints.ts"],
   bundle: true,
   outfile: `${outDir}/charts.js`,
   platform: "browser",

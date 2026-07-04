@@ -1,23 +1,31 @@
 {
   "name": "scripts",
-  "packageManager": "yarn@4.4.1",
+  "packageManager": "npm@11.6.2",
+  "engines": {
+    "node": ">24",
+    "npm": ">11"
+  },
   "scripts": {
     "clean:dist": "rm -rf _dist && mkdir -p _dist",
     "clean:remote": "rm -rf _remote && mkdir -p _remote",
     "lint:check": "biome check",
     "ts:check": "tsc -p tsconfig.json --noEmit",
-    "check": "yarn lint:check && yarn ts:check",
-    "build": "yarn check && yarn clean:dist && node esbuild.config.mjs",
+    "check": "npm run lint:check && npm run ts:check",
+    "build": "npm run check && npm run clean:dist && node esbuild.config.mjs",
     "clasp": "clasp --user $(basename $PWD)",
-    "clasp:pull": "yarn clean:remote && yarn clasp --project .clasp.pull.json",
-    "clasp:push": "yarn build && yarn clasp push",
-    "clasp:deploy": "yarn clasp:push && yarn clasp deploy",
-    "clasp:run": "yarn clasp run",
-    "clasp:login": "yarn clasp login --creds ../../.secrets/clasp-creds.json --use-project-scopes --include-clasp-scopes"
+    "pull": "npm run clean:remote && npm run clasp -- --project .clasp.pull.json pull",
+    "push": "npm run build && npm run clasp -- push",
+    "deploy": "npm run push && npm run clasp -- deploy",
+    "fn": "npm -s run clasp -- run --json",
+    "login": "npm run clasp -- login --creds ../../.secrets/clasp-creds.json --use-project-scopes --include-clasp-scopes"
   },
   "devDependencies": {
     "@google/clasp": "^3.3.0",
     "@types/google-apps-script": "^2.0.11",
+    "@types/string-pixel-width": "^1.11.0",
     "esbuild": "^0.28.1"
+  },
+  "dependencies": {
+    "string-pixel-width": "^1.11.0"
   }
 }

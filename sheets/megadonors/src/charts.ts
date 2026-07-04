@@ -1,3 +1,4 @@
+import { theme } from "./theme";
 import {
   assertUnreachable,
   colAToN,
@@ -22,7 +23,7 @@ import {
  * - more todooooooooooos
  */
 
-const layout = {
+const chartLayouts = {
   top40Charts: {
     width: 520,
     height: 620,
@@ -38,35 +39,6 @@ const layout = {
     colStart: "T",
     cycleRowSpan: 30,
     cycleRowGutter: 2,
-  },
-} as const;
-
-// TODO: proper theme with n100 step variants
-const colors = {
-  blue: "#3b82f6",
-  red: "#ef4444",
-  gold: "#f59e0b",
-  white: "#fff",
-  offWhite: "#f8fafc",
-  ghostGrey: "#e5e7eb",
-  lightGrey: "#cbd5e1",
-  grey: "#6b7280",
-  black: "#111827",
-} as const;
-
-const theme = {
-  colors: {
-    textPrimary: colors.black,
-    textMuted: colors.grey,
-    chartData: [colors.blue, colors.red, colors.gold],
-    chartBg: colors.white,
-    pageBg: colors.offWhite,
-    separator: colors.lightGrey,
-    gridlines: colors.ghostGrey,
-  },
-
-  sizes: {
-    chartTitle: 13,
   },
 } as const;
 
@@ -118,8 +90,7 @@ const chartSources = {
   },
 } as const satisfies Record<string, ChartSourceDef>;
 
-// biome-ignore lint/correctness/noUnusedVariables: entrypoint
-const main = () => {
+export const buildCoverSheetCharts = () => {
   const cycles = getCyclesFromMetadata();
 
   // build new charts
@@ -149,19 +120,21 @@ const renderCycleChartSeries = (
   const coverSheet = getCoverSheet();
 
   const cycleColIncrement =
-    layout.cycleSeries.cycleRowSpan + layout.cycleSeries.cycleRowGutter + 1;
-  const top40ColIndex = colAToN(layout.top40Charts.colStart);
-  const aggColIndex = colAToN(layout.top100AggCharts.colStart);
+    chartLayouts.cycleSeries.cycleRowSpan +
+    chartLayouts.cycleSeries.cycleRowGutter +
+    1;
+  const top40ColIndex = colAToN(chartLayouts.top40Charts.colStart);
+  const aggColIndex = colAToN(chartLayouts.top100AggCharts.colStart);
 
   for (const [i, cycle] of cycles.entries()) {
-    const headerRow = layout.cycleSeries.rowStart + cycleColIncrement * i;
+    const headerRow = chartLayouts.cycleSeries.rowStart + cycleColIncrement * i;
     const chartRow = headerRow + 1;
 
     const top40Chart = top40Charts[i];
     const aggChart = top100AggCharts[i];
 
     // write header row
-    const headerCellA1 = makeA1([layout.cycleSeries.colStart, headerRow]);
+    const headerCellA1 = makeA1([chartLayouts.cycleSeries.colStart, headerRow]);
     coverSheet.getRange(headerCellA1).setValue(`${cycle} Cycle`);
 
     // position charts
@@ -195,8 +168,8 @@ const removePreviousCycleCharts = () => {
 
   // scan from start position to clear cycle header rows
   const rangeA1 = makeA1(
-    [layout.cycleSeries.colStart, layout.cycleSeries.rowStart],
-    [layout.cycleSeries.colStart],
+    [chartLayouts.cycleSeries.colStart, chartLayouts.cycleSeries.rowStart],
+    [chartLayouts.cycleSeries.colStart],
   );
   const range = coverSheet.getRange(rangeA1);
   range.clearContent();
@@ -247,7 +220,7 @@ const makeTop40Chart = (cycleIndex: number) => {
         title: "Amount",
         format: "short",
         textStyle: { fontSize: 10, color: theme.colors.textPrimary },
-        titleTextStyle: { fontSize: 10, color: theme.colors.textMuted },
+        titleTextStyle: { fontSize: 10, color: theme.colors.textPrimaryMuted },
         gridlines: { color: theme.colors.gridlines },
         viewWindow: { min: 0, max: 300_000_000 },
       })
@@ -255,8 +228,8 @@ const makeTop40Chart = (cycleIndex: number) => {
         showTextEvery: 1,
         textStyle: { fontSize: 10, color: theme.colors.textPrimary },
       })
-      .setOption("width", layout.top40Charts.width)
-      .setOption("height", layout.top40Charts.height)
+      .setOption("width", chartLayouts.top40Charts.width)
+      .setOption("height", chartLayouts.top40Charts.height)
   );
 };
 
@@ -295,15 +268,15 @@ const makeTop100AggChart = (cycleIndex: number) => {
       title: "Amount",
       format: "short",
       textStyle: { fontSize: 10, color: theme.colors.textPrimary },
-      titleTextStyle: { fontSize: 10, color: theme.colors.textMuted },
+      titleTextStyle: { fontSize: 10, color: theme.colors.textPrimaryMuted },
       gridlines: { color: theme.colors.gridlines },
       viewWindow: { min: 0, max: 2_500_000_000 },
     })
     .setOption("hAxis", {
       textStyle: { fontSize: 9, color: theme.colors.textPrimary },
     })
-    .setOption("width", layout.top100AggCharts.width)
-    .setOption("height", layout.top100AggCharts.height);
+    .setOption("width", chartLayouts.top100AggCharts.width)
+    .setOption("height", chartLayouts.top100AggCharts.height);
 };
 
 // TODO: explore getDataRegion() family of functions for chart source blocks

@@ -1,6 +1,6 @@
 {
   "name": "sheets",
-  "packageManager": "yarn@4.4.1",
+  "packageManager": "npm@10.8.2",
   "scripts": {
     "lint:check": "biome check",
     "ts:check": "tsc -p tsconfig.json --noEmit",

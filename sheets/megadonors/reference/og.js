@@ -227,7 +227,7 @@ function rebuildOpenSecretsDashboard() {
 
   const dataSheetRefs = getDataSheetRefs_(ss);
   if (!dataSheetRefs.length) {
-    throw new Error("No sheets found matching Data - <year>, e.g. Data - 2020.");
+    throw new Error("No sheets found matching `Data - <year>` name pattern, e.g. `Data - 2020`.");
   }
 
   const rawRows = readAllOpenSecretsRows_(dataSheetRefs);

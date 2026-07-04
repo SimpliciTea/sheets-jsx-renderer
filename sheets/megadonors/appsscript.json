@@ -1,10 +1,21 @@
 {
   "timeZone": "America/Los_Angeles",
-  "dependencies": {},
+  "dependencies": {
+    "enabledAdvancedServices": [
+      {
+        "serviceId": "sheets",
+        "userSymbol": "SheetsApi",
+        "version": "v4"
+      }
+    ]
+  },
   "exceptionLogging": "STACKDRIVER",
   "runtimeVersion": "V8",
   "executionApi": {
     "access": "MYSELF"
   },
-  "oauthScopes": ["https://www.googleapis.com/auth/spreadsheets.currentonly"]
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/spreadsheets.currentonly",
+    "https://www.googleapis.com/auth/spreadsheets.readonly"
+  ]
 }

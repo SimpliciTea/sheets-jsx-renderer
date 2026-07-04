@@ -1,5 +1,6 @@
 {
   "scriptId": "1IIAnU_5Wux9W6luTrLCLDWSfPGLcl2yNIMbyeVEQ2yXlacgFP0nsZ4-I",
+  "projectId": "sheets-tooling",
   "rootDir": "_remote/",
   "scriptExtensions": [".js", ".gs"],
   "htmlExtensions": [".html"],

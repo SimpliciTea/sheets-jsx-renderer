@@ -3,7 +3,9 @@
   "compilerOptions": {
     "types": ["google-apps-script"],
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "module": "nodenext",
+    "moduleResolution": "nodenext"
   },
   "include": ["src/**/*.ts"]
 }

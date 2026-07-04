@@ -78,10 +78,25 @@ export const colNToA = (colN: number) => {
     colA = String.fromCharCode(65 + (n % 26)) + colA;
     n = Math.floor(n / 26);
   }
+
+  return colA;
 };
 
-export const maybeColAToIndex = (colA?: string) => (colA ? colAToN : undefined);
+export const maybeColAToN = (colA?: string) =>
+  colA ? colAToN(colA) : undefined;
 
 export const assertUnreachable = (value: never): never => {
   throw new Error(`Unreachable code block: ${String(value)}`);
 };
+
+/**
+ * in AppsScript environment, inclusion of "message" key will result in
+ * structured JSON logging for the rest of the passed object payload properties;
+ *
+ * Omission will result in the message property containing whatever `.toString()`
+ * on the payload emits, e.g. [object Object] type stuff
+ */
+export const debugLog = (
+  jsonPayload: Record<string, unknown>,
+  message = "debug-log-sheets",
+) => Logger.log({ message, ...jsonPayload });
