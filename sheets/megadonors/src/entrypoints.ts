@@ -1,18 +1,22 @@
 import { buildCoverSheetCharts } from "./charts";
 import { KnownError } from "./errors";
 import { applyDashboardLayout } from "./layout";
+import type { LogEntry } from "./logging";
+import { runLogs } from "./logging";
 import { renderSidebarContent } from "./sidebar-content";
 
 export type EntrypointResult =
   | {
       success: true;
       data: unknown;
+      runLogs?: LogEntry[];
     }
   | {
       success: false;
       message: string;
       stack?: unknown;
       details?: string | Record<string, unknown>;
+      runLogs?: LogEntry[];
     };
 
 type EntrypointFn = () => EntrypointResult;
@@ -22,7 +26,7 @@ const wrapEntrypointFn =
   () => {
     try {
       const res = fn();
-      return { success: true, data: res };
+      return { success: true, data: res, runLogs };
     } catch (error) {
       const details = error instanceof KnownError ? error.details : undefined;
       const message = error instanceof Error ? error.message : undefined;
@@ -33,6 +37,7 @@ const wrapEntrypointFn =
         message: message ?? "Unknown error",
         details,
         stack,
+        runLogs,
       };
     }
   };

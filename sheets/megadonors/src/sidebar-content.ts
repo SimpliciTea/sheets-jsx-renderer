@@ -7,7 +7,7 @@ import {
   layoutConfig,
 } from "./layout";
 import { theme } from "./theme";
-import { debugLog, getCoverSheet, getNamedSheet } from "./utils";
+import { getCoverSheet } from "./utils";
 
 type LayoutRegion = {
   def: LayoutRegionDef;
@@ -78,93 +78,69 @@ export const renderSidebarContent = () => {
   debugLogRegion(region);
 
   let orientation: Orientation = "row";
-  let gutter = 1;
+  let renderedRowCount = 0;
 
-  const advanceRenderPointer = () => {
+  // TODO: row orientation work?
+  const advanceRenderPointer = (gutterRows = 0) => {
     const [rowOffset, colOffset] =
-      orientation === "col" ? [1 + gutter, 0] : [0, 1 + gutter];
+      orientation === "col"
+        ? [renderedRowCount + gutterRows, 0]
+        : [0, 1 + gutterRows];
 
     region.renderPointer = region.renderPointer.offset(rowOffset, colOffset);
+    renderedRowCount = 0;
   };
-
-  const getRenderPos = () => [
-    region.renderPointer.getRow(),
-    region.renderPointer.getColumn(),
-  ];
 
   orientation = "col";
 
-  const [regionWidth, regionHeight] = [
-    region.contentRange.getWidth(),
-    region.contentRange.getHeight(),
-  ];
+  const renderSectionHeader = (text: string) =>
+    renderText(region, text, {
+      weight: "bold",
+      color: theme.colors.sidebarHeader,
+    });
 
-  // imperative first pass: render a styled header text component
-  gutter = 0;
-
-  region.renderPointer
-    .setBackground("red")
-    .setValue("Legend")
-    .setFontWeight("bold")
-    .setFontColor(theme.colors.sidebarHeader);
-
+  renderedRowCount += renderSectionHeader("Legend");
   advanceRenderPointer();
 
-  region.renderPointer
-    .setBackground("red")
-    .setValue("■ To Democrats")
-    .setFontColor(theme.colors.parties.dem);
-
+  renderedRowCount += renderText(region, "■ To Democrats", {
+    color: theme.colors.parties.dem,
+  });
   advanceRenderPointer();
 
-  region.renderPointer
-    .setBackground("red")
-    .setValue("■ To Republicans")
-    .setFontColor(theme.colors.parties.dem);
-
+  renderedRowCount += renderText(region, "■ To Republicans", {
+    color: theme.colors.parties.rep,
+  });
   advanceRenderPointer();
 
-  region.renderPointer
-    .setBackground("red")
-    .setValue("■ Non-Coded")
-    .setFontColor(theme.colors.parties.dem);
+  renderedRowCount += renderText(region, "■ Non-Coded", {
+    color: theme.colors.parties.nonCoded,
+  });
+  advanceRenderPointer(2);
 
-  gutter = 1;
-  advanceRenderPointer();
-  gutter = 0;
-
-  region.renderPointer
-    .setBackground("red")
-    .setValue("Method Notes")
-    .setFontWeight("bold")
-    .setFontColor(theme.colors.sidebarHeader);
-
-  advanceRenderPointer();
-  gutter = 1;
-
-  const pText =
-    "Scale: Shared uses the same axis range across cycles. Individual lets each cycle use its own range.";
-  const pHeight = estimateTextRenderHeight(region, pText);
-  const rowCount = getLocalFittingRowCount(region, pHeight);
-  console.log({ pHeight, pText, rowCount });
-  region.renderPointer
-    .offset(0, 0, rowCount, regionWidth)
-    .merge()
-    .setWrap(true)
-    .setBackground("red")
-    .setValue(pText);
-
+  renderedRowCount += renderSectionHeader("Method Notes");
   advanceRenderPointer();
 
-  region.renderPointer
-    .setBackground("red")
-    .setValue(
-      "Non-Coded = Total Contributions − To Democrats − To Republicans.",
-    );
+  renderedRowCount += renderText(
+    region,
+    "Scale: Shared uses the same axis range across cycles. Individual lets each cycle use its own range.",
+  );
+  advanceRenderPointer(1);
+
+  renderedRowCount += renderText(
+    region,
+    "Non-Coded = Total Contributions − To Democrats − To Republicans.",
+  );
+  advanceRenderPointer();
+
+  renderedRowCount += renderText(
+    region,
+    "It does not mean politically neutral.",
+  );
+  advanceRenderPointer(2);
 };
 
 const fudgeFactor = 1.1;
-const lineHeightRatioAssumption = 1.5;
+const lineHeightRatioAssumption = 1.6;
 
 const estimateTextRenderHeight = (
   region: LayoutRegion,
@@ -179,10 +155,8 @@ const estimateTextRenderHeight = (
   return lineCount * size * lineHeightRatioAssumption;
 };
 
-const getLocalFittingRowCount = (
-  region: LayoutRegion,
-  textHeightPx: number,
-) => {
+const getTextRenderRowCount = (region: LayoutRegion, text: string) => {
+  const textHeightPx = estimateTextRenderHeight(region, text);
   const sheet = region.renderPointer.getSheet();
 
   const startRow = region.renderPointer.getRow();
@@ -195,4 +169,36 @@ const getLocalFittingRowCount = (
   }
 
   return pointer - startRow + 1;
+};
+
+type RenderTextOpts = {
+  size?: number;
+  color?: string;
+  weight?: FontWeight;
+};
+
+const renderText = (
+  region: LayoutRegion,
+  text: string,
+  opts?: RenderTextOpts,
+) => {
+  const size = opts?.size ?? region.def.defaultFontSize ?? 10;
+  const color = opts?.color ?? region.def.defaultFontColor ?? null;
+  const weight = opts?.weight ?? "normal";
+
+  // use set options API?
+  const rowCount = getTextRenderRowCount(region, text);
+  const colCount = region.contentRange.getWidth();
+
+  region.renderPointer
+    .offset(0, 0, rowCount, colCount)
+    .merge()
+    .setFontWeight(weight)
+    .setFontColor(color)
+    .setFontSize(size)
+    .setWrap(true)
+    .setVerticalAlignment("top")
+    .setValue(text);
+
+  return rowCount;
 };

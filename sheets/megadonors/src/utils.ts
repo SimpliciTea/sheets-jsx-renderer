@@ -88,15 +88,3 @@ export const maybeColAToN = (colA?: string) =>
 export const assertUnreachable = (value: never): never => {
   throw new Error(`Unreachable code block: ${String(value)}`);
 };
-
-/**
- * in AppsScript environment, inclusion of "message" key will result in
- * structured JSON logging for the rest of the passed object payload properties;
- *
- * Omission will result in the message property containing whatever `.toString()`
- * on the payload emits, e.g. [object Object] type stuff
- */
-export const debugLog = (
-  jsonPayload: Record<string, unknown>,
-  message = "debug-log-sheets",
-) => Logger.log({ message, ...jsonPayload });

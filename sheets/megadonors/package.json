@@ -17,7 +17,9 @@
     "push": "npm run build && npm run clasp -- push",
     "deploy": "npm run push && npm run clasp -- deploy",
     "fn": "npm -s run clasp -- run --json",
-    "login": "npm run clasp -- login --creds ../../.secrets/clasp-creds.json --use-project-scopes --include-clasp-scopes"
+    "login": "npm run clasp -- login --creds ../../.secrets/clasp-creds.json --use-project-scopes --include-clasp-scopes",
+    "logs": "npm run clasp -- logs",
+    "logs:watch": "npm run clasp -- logs --watch"
   },
   "devDependencies": {
     "@google/clasp": "^3.3.0",

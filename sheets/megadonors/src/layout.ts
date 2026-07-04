@@ -1,4 +1,6 @@
 import { KnownError } from "./errors";
+import { debugLog } from "./logging";
+import { renderSidebarContent } from "./sidebar-content";
 import { theme } from "./theme";
 import { colAToN, getCoverSheet } from "./utils";
 
@@ -9,7 +11,7 @@ import { colAToN, getCoverSheet } from "./utils";
  * - batch api pivot?
  * - clearing existing layout/theming sheet-wide before applying new layout?
  */
-const DEFAULT_ROW_HEIGHT = 21 as const;
+const DEFAULT_ROW_HEIGHT = 10 as const;
 const DEFAULT_COL_WIDTH = 100 as const;
 const DEFAULT_PAD_SIZE = 10 as const;
 
@@ -30,7 +32,8 @@ export type LayoutRegionDef = {
   rowSpan: AxisSpan;
   padding?: "X" | "Y" | "XY";
   bgColor?: string;
-  fontColor?: string;
+  defaultFontColor?: string;
+  defaultFontSize?: number;
 };
 
 type LayoutConfig = {
@@ -39,16 +42,17 @@ type LayoutConfig = {
   regions: Record<string, LayoutRegionDef>;
 };
 
+// TODO: swap sizing to use colWidth, rowHeight instead of cellSize - clarity
 export const layoutConfig = {
   colSizing: {
     sidebar: {
       start: colAToN("A"),
-      end: colAToN("N"),
+      end: colAToN("R"),
       cellSize: 14,
       pad: DEFAULT_PAD_SIZE,
     },
     content: {
-      start: colAToN("M"),
+      start: colAToN("S"),
       cellSize: DEFAULT_COL_WIDTH,
       pad: DEFAULT_PAD_SIZE,
     },
@@ -61,7 +65,7 @@ export const layoutConfig = {
       colSpan: { start: colAToN("A"), end: colAToN("R") },
       rowSpan: { start: 1 },
       bgColor: theme.colors.sidebarBg,
-      fontColor: theme.colors.textHighlight,
+      defaultFontColor: theme.colors.textHighlight,
       padding: "XY",
     },
     content: {
@@ -87,6 +91,8 @@ export const applyDashboardLayout = () => {
   for (const region of Object.values(layoutConfig.regions)) {
     applyRegionFormatting(coverSheet, region);
   }
+
+  renderSidebarContent();
 };
 
 const parseLayoutTuples = () => {
@@ -145,6 +151,8 @@ const parseAxisSpanTuples = (axisSpan: AxisSizingSpan, tag?: string) => {
       tuples.push([start + 1, 0, cellSize]);
     }
   }
+
+  if (tag?.includes("col")) debugLog({ axisSpan, tuples });
 
   // append tags and return
   return tuples.map((tuple) => {
@@ -289,5 +297,5 @@ const applyRegionFormatting = (sheet: Sheet, region: LayoutRegionDef) => {
   const range = getLayoutRegionRange(sheet, region);
 
   range.setBackground(region.bgColor ?? null);
-  range.setFontColor(region.fontColor ?? null);
+  range.setFontColor(region.defaultFontColor ?? null);
 };
