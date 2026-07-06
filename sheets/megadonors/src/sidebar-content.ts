@@ -60,24 +60,26 @@ const debugLogRegion = (region: LayoutRegion) => {
   });
 };
 
-const clearTestTarget = () => {
-  getLayoutRegion(getCoverSheet(), "sidebar").range.clearContent();
-  getLayoutRegion(getCoverSheet(), "sidebar").range.breakApart();
+const wipeRegion = (region: LayoutRegion) => {
+  region.range.clearContent();
+  region.range.breakApart();
 };
 
 type Orientation = "row" | "col";
 
 export const renderSidebarContent = () => {
   const coverSheet = getCoverSheet();
-
-  // TODO: drop post testing
-  clearTestTarget();
-
   const region = getLayoutRegion(coverSheet, "sidebar");
 
-  debugLogRegion(region);
+  renderToRegion(region, "col");
+};
 
-  let orientation: Orientation = "row";
+export const renderToRegion = (
+  region: LayoutRegion,
+  orientation: Orientation,
+) => {
+  wipeRegion(region);
+
   let renderedRowCount = 0;
 
   // TODO: row orientation work?
@@ -90,8 +92,6 @@ export const renderSidebarContent = () => {
     region.renderPointer = region.renderPointer.offset(rowOffset, colOffset);
     renderedRowCount = 0;
   };
-
-  orientation = "col";
 
   const renderSectionHeader = (text: string) =>
     renderText(region, text, {
@@ -137,29 +137,38 @@ export const renderSidebarContent = () => {
     "It does not mean politically neutral.",
   );
   advanceRenderPointer(2);
+
+  renderedRowCount += renderSectionHeader("Sources");
+  advanceRenderPointer();
+
+  renderedRowCount += renderText(region, "Contributions Data:", {
+    weight: "bold",
+  });
+  advanceRenderPointer();
 };
 
 const fudgeFactor = 1.1;
 const lineHeightRatioAssumption = 1.6;
 
 const estimateTextRenderHeight = (
-  region: LayoutRegion,
+  containerWidthPx: number,
   text: string,
   size = 10,
 ) => {
-  const containerWidth = region.contentRangePxWidth;
   const textWidth = pixelWidth(text, { font: "arial", size });
-
-  const lineCount = Math.ceil((textWidth * fudgeFactor) / containerWidth);
-
+  const lineCount = Math.ceil((textWidth * fudgeFactor) / containerWidthPx);
   return lineCount * size * lineHeightRatioAssumption;
 };
 
-const getTextRenderRowCount = (region: LayoutRegion, text: string) => {
-  const textHeightPx = estimateTextRenderHeight(region, text);
-  const sheet = region.renderPointer.getSheet();
+const getTextRenderRowCount = (
+  renderPointer: Range,
+  containerWidthPx: number,
+  text: string,
+) => {
+  const textHeightPx = estimateTextRenderHeight(containerWidthPx, text);
+  const sheet = renderPointer.getSheet();
 
-  const startRow = region.renderPointer.getRow();
+  const startRow = renderPointer.getRow();
   let pointer = startRow;
   let acc = sheet.getRowHeight(startRow);
 
@@ -177,6 +186,7 @@ type RenderTextOpts = {
   weight?: FontWeight;
 };
 
+// TODO: explore SpreadsheetApp text styles?
 const renderText = (
   region: LayoutRegion,
   text: string,
@@ -202,3 +212,9 @@ const renderText = (
 
   return rowCount;
 };
+
+const renderBox = (
+  region: LayoutRegion,
+  gutter: number,
+  children: Array<(...args: unknown[]) => unknown>,
+) => {};

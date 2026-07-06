@@ -1,7 +1,9 @@
+import { buildCoverSheetCharts } from "./charts";
 import { KnownError } from "./errors";
 import { debugLog } from "./logging";
 import { renderSidebarContent } from "./sidebar-content";
 import { theme } from "./theme";
+import { ColA } from "./types";
 import { colAToN, getCoverSheet } from "./utils";
 
 /**
@@ -15,102 +17,179 @@ const DEFAULT_ROW_HEIGHT = 10 as const;
 const DEFAULT_COL_WIDTH = 100 as const;
 const DEFAULT_PAD_SIZE = 10 as const;
 
-type AxisSizingSpan = {
-  start: number;
-  end?: number;
-  cellSize: number;
-  pad?: number;
-};
-
-type AxisSpan = {
-  start: number;
-  end?: number;
-};
+export let sortedColTuples: AxisSpan[] = [];
+export let sortedRowTuples: AxisSpan[] = [];
 
 export type LayoutRegionDef = {
-  colSpan: AxisSpan;
-  rowSpan: AxisSpan;
+  colSpan: SimpleAxisSpan;
+  rowSpan: SimpleAxisSpan;
   padding?: "X" | "Y" | "XY";
   bgColor?: string;
   defaultFontColor?: string;
   defaultFontSize?: number;
 };
 
-type LayoutConfig = {
-  colSizing: Record<string, AxisSizingSpan>;
-  rowSizing: Record<string, AxisSizingSpan>;
-  regions: Record<string, LayoutRegionDef>;
+type RowSpanSizingDef = {
+  start: number;
+  end?: number;
+  padHeight?: number;
+  rowHeight: number;
 };
 
-// TODO: swap sizing to use colWidth, rowHeight instead of cellSize - clarity
+type ColSpanSizingDef = {
+  start: ColA;
+  end?: ColA;
+  padWidth?: number;
+  colWidth: number;
+};
+
+type LayoutConfig = {
+  colSizing: Record<string, ColSpanSizingDef>;
+  rowSizing: Record<string, RowSpanSizingDef>;
+};
+
+type RegionConfig = Record<string, LayoutRegionDef>;
+
+type SimpleAxisSpan = { start: number; end?: number };
+
+// TODO: swap sizing to use colWidth, rowHeight instead of cellSize - clarity?
 export const layoutConfig = {
   colSizing: {
     sidebar: {
-      start: colAToN("A"),
-      end: colAToN("R"),
-      cellSize: 14,
-      pad: DEFAULT_PAD_SIZE,
+      start: "A",
+      end: "R",
+      colWidth: 14,
+      padWidth: DEFAULT_PAD_SIZE,
     },
     content: {
-      start: colAToN("S"),
-      cellSize: DEFAULT_COL_WIDTH,
-      pad: DEFAULT_PAD_SIZE,
+      start: "S",
+      colWidth: DEFAULT_COL_WIDTH,
+      padWidth: DEFAULT_PAD_SIZE,
     },
   },
   rowSizing: {
-    sheet: { start: 1, cellSize: DEFAULT_ROW_HEIGHT, pad: DEFAULT_PAD_SIZE },
-  },
-  regions: {
-    sidebar: {
-      colSpan: { start: colAToN("A"), end: colAToN("R") },
-      rowSpan: { start: 1 },
-      bgColor: theme.colors.sidebarBg,
-      defaultFontColor: theme.colors.textHighlight,
-      padding: "XY",
-    },
-    content: {
-      colSpan: { start: colAToN("S") },
-      rowSpan: { start: 1 },
-      bgColor: theme.colors.pageBg,
+    sheet: {
+      start: 1,
+      rowHeight: DEFAULT_ROW_HEIGHT,
+      padHeight: DEFAULT_PAD_SIZE,
     },
   },
 } as const satisfies LayoutConfig;
 
+// TODO: rethink region configs - just layout boxes via renderer path instead?
+const regionConfig = {
+  sidebar: {
+    colSpan: { start: colAToN("A"), end: colAToN("R") },
+    rowSpan: { start: 1 },
+    bgColor: theme.colors.sidebarBg,
+    defaultFontColor: theme.colors.textHighlight,
+    padding: "XY",
+  },
+  content: {
+    colSpan: { start: colAToN("S") },
+    rowSpan: { start: 1 },
+    bgColor: theme.colors.pageBg,
+  },
+} as const satisfies RegionConfig;
+
+let colWidths: number[];
+let rowHeights: number[];
+
+let colWidthsTailUnbounded = false;
+let rowHeightsTailUnbounded = false;
+
 // TODO: diff existing layout dims
 export const applyDashboardLayout = () => {
-  const { colTuples, rowTuples } = parseLayoutTuples();
+  const { colSpans, rowSpans } = parseLayoutConfig();
+
+  colWidths = makeSparseSizeLookupArray("cols", colSpans);
+  rowHeights = makeSparseSizeLookupArray("rows", rowSpans);
 
   const coverSheet = getCoverSheet();
   // const testbedSheet = getNamedSheet("Testbed");
 
   clearAppliedSheetFormatting(coverSheet);
 
-  applyAxisSizing(coverSheet, colTuples, rowTuples);
+  applyAxisSizing(coverSheet, colSpans, rowSpans);
   applyGlobalFormatting(coverSheet);
 
-  for (const region of Object.values(layoutConfig.regions)) {
+  for (const region of Object.values(regionConfig)) {
     applyRegionFormatting(coverSheet, region);
   }
 
   renderSidebarContent();
 };
 
-const parseLayoutTuples = () => {
-  const colTuples: AxisSpanTuple[] = [];
-  const rowTuples: AxisSpanTuple[] = [];
+const makeSparseSizeLookupArray = (
+  axis: "cols" | "rows",
+  spans: AxisSpan[],
+): number[] => {
+  const out: number[] = [];
+
+  for (const { start, end, size } of spans) {
+    // unbounded (post-validate) means final span; push 1 entry, then set unbounded flag
+    if (!end) {
+      out[start] = size;
+      if (axis === "cols") {
+        colWidthsTailUnbounded = true;
+      } else {
+        rowHeightsTailUnbounded = true;
+      }
+    } else {
+      for (let i = start; i <= end; i++) out[i] = size;
+    }
+  }
+
+  return out;
+};
+
+export const getColWidth = (colN: number) => {
+  if (!colWidths)
+    throw new KnownError("Attempted lookup before layout parsing complete");
+
+  // if past end, return tail if unbounded, default if bounded, on given axis
+  if (colN > colWidths.length + 1) {
+    return colWidthsTailUnbounded
+      ? colWidths[colWidths.length - 1]
+      : DEFAULT_COL_WIDTH;
+  }
+
+  return colWidths[colN];
+};
+
+export const getRowHeight = (rowN: number) => {
+  if (!rowHeights)
+    throw new KnownError("Attempted lookup before layout parsing complete");
+
+  // if past end, return tail if unbounded, default if bounded, on given axis
+  if (rowN > rowHeights.length + 1) {
+    return rowHeightsTailUnbounded
+      ? rowHeights[rowHeights.length - 1]
+      : DEFAULT_COL_WIDTH;
+  }
+
+  return rowHeights[rowN];
+};
+
+const parseLayoutConfig = () => {
+  const colSpans: AxisSpan[] = [];
+  const rowSpans: AxisSpan[] = [];
 
   const { colSizing, rowSizing } = layoutConfig;
 
   for (const [slug, span] of Object.entries(colSizing)) {
-    colTuples.push(...parseAxisSpanTuples(span, `${slug}-cols`));
+    colSpans.push(...parseAxisSpans(span, `${slug}-cols`));
   }
   for (const [slug, span] of Object.entries(rowSizing)) {
-    rowTuples.push(...parseAxisSpanTuples(span, `${slug}-rows`));
+    rowSpans.push(...parseAxisSpans(span, `${slug}-rows`));
   }
 
-  const conflicts = [colTuples, rowTuples].flatMap(
-    sortAndValidateLayoutTupleSet,
+  const conflicts = [colSpans, rowSpans].flatMap(
+    sortAndValidateAxisSpans, // sort side-effect
   );
+
+  sortedColTuples = colSpans;
+  sortedRowTuples = rowSpans;
 
   if (conflicts.length) {
     throw new KnownError(`LayoutRegion configurations conflicts detected`, {
@@ -118,85 +197,111 @@ const parseLayoutTuples = () => {
     });
   }
 
-  return { colTuples, rowTuples };
+  return { colSpans, rowSpans };
 };
 
-type AxisSpanTuple = [
-  start: number,
-  span: number, // 0 span === unbounded
-  cellSize: number,
+type AxisSpan = {
+  start: number;
+  end?: number;
+  span?: number;
+  size: number;
+  tag?: string;
+};
+
+const isColSpanSizingDef = (
+  def: RowSpanSizingDef | ColSpanSizingDef,
+): def is ColSpanSizingDef => "colWidth" in def;
+
+const parseAxisSpans = (
+  def: ColSpanSizingDef | RowSpanSizingDef,
   tag?: string,
-];
+) => {
+  const spans: AxisSpan[] = [];
 
-const parseAxisSpanTuples = (axisSpan: AxisSizingSpan, tag?: string) => {
-  const tuples: AxisSpanTuple[] = [];
+  const [start, end, size, pad] = isColSpanSizingDef(def)
+    ? [
+        colAToN(def.start),
+        def.end ? colAToN(def.end) : undefined,
+        def.colWidth,
+        def.padWidth,
+      ]
+    : [def.start, def.end, def.rowHeight, def.padHeight];
 
-  const { start, end, cellSize, pad } = axisSpan;
+  const span = end ? end - start + 1 : undefined;
+  const isBounded = !!span && !!end;
 
-  const span = end === undefined ? 0 : end - start + 1;
-
-  // no padding? easy single tuple
+  // no padding? easy single span
   if (!pad) {
-    tuples.push([start, span, cellSize]);
+    spans.push({ start, end, span, size, tag });
   }
 
-  // if padding, padding gets own tuple on either side of range (inclusive)
+  // if padding, padding gets own span on either side of range (inclusive)
   if (pad) {
-    tuples.push([start, 1, pad]);
+    spans.push({
+      start,
+      end: start,
+      span: 1,
+      size: pad,
+      tag: `${tag}-pad-start`,
+    });
 
-    if (end) {
-      tuples.push([start + 1, span - 2, cellSize]);
-      tuples.push([end, 1, pad]);
+    if (isBounded) {
+      spans.push({
+        start: start + 1,
+        end: end - 1,
+        span: span - 2,
+        size,
+        tag: `${tag}-content`,
+      });
+      spans.push({
+        start: end - 1,
+        end: end,
+        span: 1,
+        size: pad,
+        tag: `${tag}-pad-end`,
+      });
     } else {
-      tuples.push([start + 1, 0, cellSize]);
+      spans.push({ start, size, tag: `${tag}-unbounded-spill` });
     }
   }
 
-  if (tag?.includes("col")) debugLog({ axisSpan, tuples });
-
-  // append tags and return
-  return tuples.map((tuple) => {
-    tuple[3] = tag;
-    return tuple;
-  });
+  return spans;
 };
 
-type LayoutRegionConflict = {
-  tuples: AxisSpanTuple[];
+type AxisSpanConflict = {
+  spans: AxisSpan[];
   reason: string;
 };
-// TODO: Only final sizing tuple (or tuples with same start pos) in range may be unbounded?
-const sortAndValidateLayoutTupleSet = (tupleSet: AxisSpanTuple[]) => {
-  const conflicts: LayoutRegionConflict[] = [];
 
-  tupleSet.sort(([aStart], [bStart]) => aStart - bStart);
+const sortAndValidateAxisSpans = (spans: AxisSpan[]) => {
+  const conflicts: AxisSpanConflict[] = [];
 
-  for (const [i, tuple] of tupleSet.entries()) {
-    const [start, span, cellSize] = tuple;
+  spans.sort((a, b) => a.start - b.start);
+
+  // for each tuple, step forward and ensure following tuples don't define conflicting sizes
+  for (const [i, span] of spans.entries()) {
+    const { end, size } = span;
 
     // unbounded span must be final span in definition set
-    if (!span) {
-      if (i !== tupleSet.length - 1) {
+    if (!end) {
+      if (i !== spans.length - 1) {
         conflicts.push({
-          tuples: tupleSet.slice(i),
+          spans: spans.slice(i),
           reason: "Unbounded span must be last span of axis",
         });
-        continue;
       }
-    }
+    } else {
+      for (const nextSpan of spans.slice(i + 1)) {
+        const { start: nextStart, size: nextSize } = nextSpan;
 
-    const end = start + span - 1;
+        if (end < nextStart) break;
 
-    for (const nextTuple of tupleSet.slice(i + 1)) {
-      const [nextStart, _, nextCellSize] = nextTuple;
-
-      if (end < nextStart) break;
-
-      if (cellSize !== nextCellSize) {
-        conflicts.push({
-          tuples: [tuple, nextTuple],
-          reason: "cell size mismatch",
-        });
+        if (size !== nextSize) {
+          conflicts.push({
+            spans: [span, nextSpan],
+            reason: "cell size mismatch",
+          });
+        }
       }
     }
   }
@@ -206,21 +311,21 @@ const sortAndValidateLayoutTupleSet = (tupleSet: AxisSpanTuple[]) => {
 
 const applyAxisSizing = (
   sheet: Sheet,
-  colTuples: AxisSpanTuple[],
-  rowTuples: AxisSpanTuple[],
+  colTuples: AxisSpan[],
+  rowTuples: AxisSpan[],
 ) => {
   // reset to baseline first
   clearAppliedSheetFormatting(sheet);
 
   // then apply currently configured layout
-  for (const [start, span, cellSize] of colTuples) {
+  for (const { start, span, size } of colTuples) {
     const resolvedSpan = span ? span : sheet.getMaxColumns() - start + 1;
-    sheet.setColumnWidths(start, resolvedSpan, cellSize);
+    sheet.setColumnWidths(start, resolvedSpan, size);
   }
 
-  for (const [start, span, cellSize] of rowTuples) {
+  for (const { start, span, size } of rowTuples) {
     const resolvedSpan = span ? span : sheet.getMaxRows() - start + 1;
-    sheet.setRowHeightsForced(start, resolvedSpan, cellSize);
+    sheet.setRowHeightsForced(start, resolvedSpan, size);
   }
 };
 
