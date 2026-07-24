@@ -1,13 +1,12 @@
 import pixelWidth from "string-pixel-width";
-
-import type { LayoutRegionDef } from "./layout";
+import type { LayoutRegionDef, Orientation } from "./layout";
 import {
   getLayoutRegionContentRange,
   getLayoutRegionRange,
-  layoutConfig,
+  regionConfig,
 } from "./layout";
 import { theme } from "./theme";
-import { getCoverSheet } from "./utils";
+import { assertUnreachable, getCoverSheet } from "./utils";
 
 type LayoutRegion = {
   def: LayoutRegionDef;
@@ -16,17 +15,26 @@ type LayoutRegion = {
   slug: LayoutRegionSlug;
   renderPointer: Range;
   contentRangePxWidth: number;
+  orientation: Orientation;
+
+  // TODO: name here? something capturing "unflushed, should advance"?
+  // TODO: how to handle when to increment cross-axis for given orientation?
+  renderedColCount: number;
+  renderedRowCount: number;
+  pointerColOffset: number;
+
+  advanceRenderPointer: (gutterN?: number) => void;
 };
 
 const layoutRegionCache: Record<string, LayoutRegion> = {};
 
-type LayoutRegionSlug = keyof typeof layoutConfig.regions;
+type LayoutRegionSlug = keyof typeof regionConfig;
 const getLayoutRegion = (
   sheet: Sheet,
   slug: LayoutRegionSlug,
 ): LayoutRegion => {
   if (!layoutRegionCache[slug]) {
-    const def = layoutConfig.regions[slug];
+    const def = regionConfig[slug];
     const range = getLayoutRegionRange(sheet, def);
     const contentRange = getLayoutRegionContentRange(sheet, def);
     const renderPointer = contentRange.getCell(1, 1);
@@ -38,20 +46,28 @@ const getLayoutRegion = (
         return acc + sheet.getColumnWidth(cRangeStart + i);
       });
 
-    layoutRegionCache[slug] = {
+    const layoutRegion: LayoutRegion = {
       slug,
       def,
       range,
       contentRange,
       renderPointer,
       contentRangePxWidth,
+      orientation: def.orientation ?? "col",
+      renderedColCount: 0,
+      renderedRowCount: 0,
+      pointerColOffset: 0,
+      advanceRenderPointer: (gutterN = 0) =>
+        advanceRenderPointer(layoutRegion, gutterN),
     };
+
+    layoutRegionCache[slug] = layoutRegion;
   }
 
   return layoutRegionCache[slug];
 };
 
-const debugLogRegion = (region: LayoutRegion) => {
+const _debugLogRegion = (region: LayoutRegion) => {
   console.log({
     ...region,
     range: region.range.getA1Notation(),
@@ -65,33 +81,15 @@ const wipeRegion = (region: LayoutRegion) => {
   region.range.breakApart();
 };
 
-type Orientation = "row" | "col";
-
 export const renderSidebarContent = () => {
   const coverSheet = getCoverSheet();
   const region = getLayoutRegion(coverSheet, "sidebar");
 
-  renderToRegion(region, "col");
+  renderToRegion(region);
 };
 
-export const renderToRegion = (
-  region: LayoutRegion,
-  orientation: Orientation,
-) => {
+export const renderToRegion = (region: LayoutRegion) => {
   wipeRegion(region);
-
-  let renderedRowCount = 0;
-
-  // TODO: row orientation work?
-  const advanceRenderPointer = (gutterRows = 0) => {
-    const [rowOffset, colOffset] =
-      orientation === "col"
-        ? [renderedRowCount + gutterRows, 0]
-        : [0, 1 + gutterRows];
-
-    region.renderPointer = region.renderPointer.offset(rowOffset, colOffset);
-    renderedRowCount = 0;
-  };
 
   const renderSectionHeader = (text: string) =>
     renderText(region, text, {
@@ -99,52 +97,70 @@ export const renderToRegion = (
       color: theme.colors.sidebarHeader,
     });
 
-  renderedRowCount += renderSectionHeader("Legend");
-  advanceRenderPointer();
+  renderSectionHeader("Legend");
 
-  renderedRowCount += renderText(region, "■ To Democrats", {
+  renderText(region, "■ To Democrats", {
     color: theme.colors.parties.dem,
   });
-  advanceRenderPointer();
 
-  renderedRowCount += renderText(region, "■ To Republicans", {
+  renderText(region, "■ To Republicans", {
     color: theme.colors.parties.rep,
   });
-  advanceRenderPointer();
 
-  renderedRowCount += renderText(region, "■ Non-Coded", {
+  renderText(region, "■ Non-Coded", {
     color: theme.colors.parties.nonCoded,
   });
-  advanceRenderPointer(2);
 
-  renderedRowCount += renderSectionHeader("Method Notes");
-  advanceRenderPointer();
+  region.advanceRenderPointer(2);
 
-  renderedRowCount += renderText(
+  renderSectionHeader("Method Notes");
+
+  renderText(
     region,
     "Scale: Shared uses the same axis range across cycles. Individual lets each cycle use its own range.",
   );
-  advanceRenderPointer(1);
 
-  renderedRowCount += renderText(
+  region.advanceRenderPointer(1);
+
+  renderText(
     region,
     "Non-Coded = Total Contributions − To Democrats − To Republicans.",
   );
-  advanceRenderPointer();
 
-  renderedRowCount += renderText(
-    region,
-    "It does not mean politically neutral.",
-  );
-  advanceRenderPointer(2);
+  renderText(region, "It does not mean politically neutral.");
 
-  renderedRowCount += renderSectionHeader("Sources");
-  advanceRenderPointer();
+  region.advanceRenderPointer(2);
 
-  renderedRowCount += renderText(region, "Contributions Data:", {
+  renderSectionHeader("Sources");
+
+  renderText(region, "Contributions Data:", {
     weight: "bold",
   });
-  advanceRenderPointer();
+
+  // grid imperative first
+  region.orientation = "row";
+  for (const year of [2024, 2022, 2020, 2018]) {
+    renderLink({
+      region,
+      text: year.toString(),
+      href: makeCycleUrl(year),
+      opts: { hAlign: "center", colCount: 4 },
+    });
+  }
+  region.orientation = "col";
+  region.advanceRenderPointer();
+
+  region.orientation = "row";
+  for (const year of [2024, 2022, 2020, 2018]) {
+    renderLink({
+      region,
+      text: year.toString(),
+      href: makeCycleUrl(year),
+      opts: { hAlign: "center", colCount: 4 },
+    });
+  }
+  region.orientation = "col";
+  region.advanceRenderPointer();
 };
 
 const fudgeFactor = 1.1;
@@ -164,8 +180,9 @@ const getTextRenderRowCount = (
   renderPointer: Range,
   containerWidthPx: number,
   text: string,
+  size = 10,
 ) => {
-  const textHeightPx = estimateTextRenderHeight(containerWidthPx, text);
+  const textHeightPx = estimateTextRenderHeight(containerWidthPx, text, size);
   const sheet = renderPointer.getSheet();
 
   const startRow = renderPointer.getRow();
@@ -180,10 +197,14 @@ const getTextRenderRowCount = (
   return pointer - startRow + 1;
 };
 
+type TextHAlign = "left" | "center" | "right" | "normal";
+
 type RenderTextOpts = {
   size?: number;
   color?: string;
   weight?: FontWeight;
+  colCount?: number;
+  hAlign?: TextHAlign;
 };
 
 // TODO: explore SpreadsheetApp text styles?
@@ -192,14 +213,22 @@ const renderText = (
   text: string,
   opts?: RenderTextOpts,
 ) => {
+  // collect config w. fallback defaults
+  const colCount = opts?.colCount ?? region.contentRange.getWidth();
   const size = opts?.size ?? region.def.defaultFontSize ?? 10;
   const color = opts?.color ?? region.def.defaultFontColor ?? null;
   const weight = opts?.weight ?? "normal";
+  const hAlign = opts?.hAlign ?? "normal";
 
   // use set options API?
-  const rowCount = getTextRenderRowCount(region, text);
-  const colCount = region.contentRange.getWidth();
+  const rowCount = getTextRenderRowCount(
+    region.renderPointer,
+    region.contentRangePxWidth,
+    text,
+    size,
+  );
 
+  // render the stuff
   region.renderPointer
     .offset(0, 0, rowCount, colCount)
     .merge()
@@ -208,13 +237,137 @@ const renderText = (
     .setFontSize(size)
     .setWrap(true)
     .setVerticalAlignment("top")
+    .setHorizontalAlignment(hAlign)
     .setValue(text);
 
-  return rowCount;
+  // record used space and advance render pointer
+  recordRenderSpace({ region, rowCount, colCount });
+  region.advanceRenderPointer();
+
+  return { renderedRowCount: rowCount, renderedColCount: colCount };
 };
 
-const renderBox = (
-  region: LayoutRegion,
-  gutter: number,
-  children: Array<(...args: unknown[]) => unknown>,
-) => {};
+type RenderLinkParams = {
+  region: LayoutRegion;
+  text: string;
+  href: string;
+  opts?: RenderTextOpts;
+};
+
+const renderLink = ({ region, text, href, opts }: RenderLinkParams) => {
+  // collect config w. fallback defaults
+  const colCount = opts?.colCount ?? region.contentRange.getWidth();
+  const size = opts?.size ?? region.def.defaultFontSize ?? 10;
+  const color = opts?.color ?? region.def.defaultLinkColor ?? null;
+  const weight = opts?.weight ?? "normal";
+  const hAlign = opts?.hAlign ?? "normal";
+
+  // use set options API?
+  const rowCount = getTextRenderRowCount(
+    region.renderPointer,
+    region.contentRangePxWidth,
+    text,
+    size,
+  );
+
+  const richText = SpreadsheetApp.newRichTextValue()
+    .setText(text)
+    .setLinkUrl(href)
+    .build();
+
+  // render the stuff
+  region.renderPointer
+    .offset(0, 0, rowCount, colCount)
+    .merge()
+    .setFontWeight(weight)
+    .setFontColor(color)
+    .setFontSize(size)
+    .setFontLine("underline")
+    .setWrap(true)
+    .setVerticalAlignment("top")
+    .setHorizontalAlignment(hAlign)
+    .setRichTextValue(richText);
+
+  // record used space and advance render pointer
+  recordRenderSpace({ region, rowCount, colCount });
+  region.advanceRenderPointer();
+
+  return { renderedRowCount: rowCount, renderedColCount: colCount };
+};
+
+type RecordRenderSpaceParams = {
+  region: LayoutRegion;
+  rowCount: number;
+  colCount: number;
+};
+
+const recordRenderSpace = ({
+  region,
+  rowCount,
+  colCount,
+}: RecordRenderSpaceParams) => {
+  switch (region.orientation) {
+    case "row": {
+      region.renderedColCount = colCount;
+      region.renderedRowCount = Math.max(region.renderedRowCount, rowCount);
+      break;
+    }
+    case "col": {
+      region.renderedColCount = Math.max(region.renderedColCount, colCount);
+      region.renderedRowCount = rowCount;
+      break;
+    }
+    default:
+      return assertUnreachable(region.orientation);
+  }
+};
+
+const advanceRenderPointer = (region: LayoutRegion, gutterN = 0) => {
+  let rowOffset: number;
+  let colOffset: number;
+
+  // p sure only columns need carriage return as currently implemented?
+  switch (region.orientation) {
+    case "col": {
+      [rowOffset, colOffset] = [
+        region.renderedRowCount + gutterN,
+        -region.pointerColOffset,
+      ];
+
+      region.renderedRowCount = 0;
+      region.renderedColCount = 0;
+      region.pointerColOffset = 0;
+      break;
+    }
+    case "row": {
+      [rowOffset, colOffset] = [0, region.renderedColCount + gutterN];
+      region.renderedColCount = 0;
+      region.pointerColOffset += colOffset;
+      break;
+    }
+    default:
+      return assertUnreachable(region.orientation);
+  }
+
+  region.renderPointer = region.renderPointer.offset(rowOffset, colOffset);
+};
+
+const makeCycleUrl = (year: number) =>
+  `https://www.opensecrets.org/elections-overview/biggest-donors?cycle=${year}`;
+
+/**
+ * rows:
+ * - [block][block][block]
+ * - advance Y to tallest block end + 1 + gutterN
+ * - reset X to region region colStart
+ */
+
+/**
+ * TODO: Sources Section
+ * - [x] render header
+ * - [ ] direct render grid of 8 text
+ * - [ ] render a richtext segment in a string
+ * - [ ] render a small grid
+ * - [ ] auto-wrap render pointer when out of room for fixed width element
+ * - [ ] auto-wrap for fluid width element
+ */

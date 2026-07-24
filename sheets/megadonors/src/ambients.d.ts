@@ -20,5 +20,6 @@ declare type ConditionalFormatRuleBuilder =
   GoogleAppsScript.Spreadsheet.ConditionalFormatRuleBuilder;
 
 declare type FontWeight = GoogleAppsScript.Spreadsheet.FontWeight;
+declare type RichTextValue = GoogleAppsScript.Spreadsheet.RichTextValue;
 
 declare var SheetsApi: GoogleAppsScript.Sheets;

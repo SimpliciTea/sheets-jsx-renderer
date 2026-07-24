@@ -25,6 +25,7 @@ export const theme = {
     gridlines: colors.ghostGrey,
     sidebarBg: colors.midnight,
     sidebarHeader: colors.skyBlue,
+    sidebarLink: colors.robinsEggBlue,
     parties: {
       dem: colors.blue,
       rep: colors.red,

@@ -1,9 +1,7 @@
-import { buildCoverSheetCharts } from "./charts";
 import { KnownError } from "./errors";
-import { debugLog } from "./logging";
 import { renderSidebarContent } from "./sidebar-content";
 import { theme } from "./theme";
-import { ColA } from "./types";
+import type { ColA } from "./types";
 import { colAToN, getCoverSheet } from "./utils";
 
 /**
@@ -13,6 +11,10 @@ import { colAToN, getCoverSheet } from "./utils";
  * - batch api pivot?
  * - clearing existing layout/theming sheet-wide before applying new layout?
  */
+
+/**
+ * TODO: move style objects into proper Sheets style objs?
+ */
 const DEFAULT_ROW_HEIGHT = 10 as const;
 const DEFAULT_COL_WIDTH = 100 as const;
 const DEFAULT_PAD_SIZE = 10 as const;
@@ -20,13 +22,17 @@ const DEFAULT_PAD_SIZE = 10 as const;
 export let sortedColTuples: AxisSpan[] = [];
 export let sortedRowTuples: AxisSpan[] = [];
 
+export type Orientation = "row" | "col";
+
 export type LayoutRegionDef = {
   colSpan: SimpleAxisSpan;
   rowSpan: SimpleAxisSpan;
+  orientation: Orientation;
   padding?: "X" | "Y" | "XY";
   bgColor?: string;
   defaultFontColor?: string;
   defaultFontSize?: number;
+  defaultLinkColor?: string;
 };
 
 type RowSpanSizingDef = {
@@ -52,7 +58,6 @@ type RegionConfig = Record<string, LayoutRegionDef>;
 
 type SimpleAxisSpan = { start: number; end?: number };
 
-// TODO: swap sizing to use colWidth, rowHeight instead of cellSize - clarity?
 export const layoutConfig = {
   colSizing: {
     sidebar: {
@@ -77,18 +82,21 @@ export const layoutConfig = {
 } as const satisfies LayoutConfig;
 
 // TODO: rethink region configs - just layout boxes via renderer path instead?
-const regionConfig = {
+export const regionConfig = {
   sidebar: {
     colSpan: { start: colAToN("A"), end: colAToN("R") },
     rowSpan: { start: 1 },
     bgColor: theme.colors.sidebarBg,
     defaultFontColor: theme.colors.textHighlight,
+    defaultLinkColor: theme.colors.sidebarLink,
     padding: "XY",
+    orientation: "col",
   },
   content: {
     colSpan: { start: colAToN("S") },
     rowSpan: { start: 1 },
     bgColor: theme.colors.pageBg,
+    orientation: "col",
   },
 } as const satisfies RegionConfig;
 
