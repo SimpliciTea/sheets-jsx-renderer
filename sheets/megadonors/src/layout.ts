@@ -1,3 +1,4 @@
+import { renderSidebarContentFoo } from "./components-attempt";
 import { KnownError } from "./errors";
 import { renderSidebarContent } from "./sidebar-content";
 import { theme } from "./theme";
@@ -110,9 +111,6 @@ let rowHeightsTailUnbounded = false;
 export const applyDashboardLayout = () => {
   const { colSpans, rowSpans } = parseLayoutConfig();
 
-  colWidths = makeSparseSizeLookupArray("cols", colSpans);
-  rowHeights = makeSparseSizeLookupArray("rows", rowSpans);
-
   const coverSheet = getCoverSheet();
   // const testbedSheet = getNamedSheet("Testbed");
 
@@ -125,7 +123,8 @@ export const applyDashboardLayout = () => {
     applyRegionFormatting(coverSheet, region);
   }
 
-  renderSidebarContent();
+  // renderSidebarContent();
+  renderSidebarContentFoo();
 };
 
 const makeSparseSizeLookupArray = (
@@ -152,8 +151,7 @@ const makeSparseSizeLookupArray = (
 };
 
 export const getColWidth = (colN: number) => {
-  if (!colWidths)
-    throw new KnownError("Attempted lookup before layout parsing complete");
+  if (!colWidths) parseLayoutConfig();
 
   // if past end, return tail if unbounded, default if bounded, on given axis
   if (colN > colWidths.length + 1) {
@@ -166,8 +164,7 @@ export const getColWidth = (colN: number) => {
 };
 
 export const getRowHeight = (rowN: number) => {
-  if (!rowHeights)
-    throw new KnownError("Attempted lookup before layout parsing complete");
+  if (!rowHeights) parseLayoutConfig();
 
   // if past end, return tail if unbounded, default if bounded, on given axis
   if (rowN > rowHeights.length + 1) {
@@ -200,10 +197,13 @@ const parseLayoutConfig = () => {
   sortedRowTuples = rowSpans;
 
   if (conflicts.length) {
-    throw new KnownError(`LayoutRegion configurations conflicts detected`, {
+    throw new KnownError(`LayoutRegion configuration conflicts detected`, {
       conflicts,
     });
   }
+
+  colWidths = makeSparseSizeLookupArray("cols", colSpans);
+  rowHeights = makeSparseSizeLookupArray("rows", rowSpans);
 
   return { colSpans, rowSpans };
 };
@@ -262,14 +262,14 @@ const parseAxisSpans = (
         tag: `${tag}-content`,
       });
       spans.push({
-        start: end - 1,
+        start: end,
         end: end,
         span: 1,
         size: pad,
         tag: `${tag}-pad-end`,
       });
     } else {
-      spans.push({ start, size, tag: `${tag}-unbounded-spill` });
+      spans.push({ start: start + 1, size, tag: `${tag}-unbounded-spill` });
     }
   }
 

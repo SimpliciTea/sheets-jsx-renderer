@@ -29,7 +29,7 @@ type LayoutRegion = {
 const layoutRegionCache: Record<string, LayoutRegion> = {};
 
 type LayoutRegionSlug = keyof typeof regionConfig;
-const getLayoutRegion = (
+export const getLayoutRegion = (
   sheet: Sheet,
   slug: LayoutRegionSlug,
 ): LayoutRegion => {
