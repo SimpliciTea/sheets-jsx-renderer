@@ -1,3 +1,5 @@
+import type { RenderContext } from "./render-context";
+
 export type LogEntry = {
   message: string;
   payload?: Record<string, unknown>;
@@ -28,4 +30,29 @@ export const debugLog = (payload: Record<string, unknown>) => {
 
   // manually print logged object to AppsScript UI view via `console.log`
   console.log(payload);
+};
+
+export const _debugLogRenderContext = (
+  context: RenderContext,
+  message?: string,
+) => {
+  debugLog({
+    ...context,
+    range: context.range.getA1Notation(),
+    contentRange: context.contentRange.getA1Notation(),
+    renderPointer: context.renderPointer.getA1Notation(),
+    message,
+  });
+};
+
+export const _debugLogRenderPointer = (
+  context: RenderContext,
+  message?: string,
+) => {
+  debugLog({
+    message: message ?? `render-pointer: ${context.slug}`,
+    renderPointer: context.renderPointer.getA1Notation(),
+    pointerColOffset: context.pointerColOffset,
+    pointerRowOffset: context.pointerRowOffset,
+  });
 };

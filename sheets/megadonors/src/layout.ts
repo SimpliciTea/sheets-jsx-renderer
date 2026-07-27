@@ -1,8 +1,9 @@
 // import { renderSidebarContent } from "./sidebar-content";
 // import { renderSidebarContentFoo } from "./components-attempt";
-import { renderSidebarContentBar } from "./box-primitive-attempt";
+
 import { KnownError } from "./errors";
 import { debugLog } from "./logging";
+import { renderSidebarContent } from "./sidebar-content";
 import { theme } from "./theme";
 import type { ColA } from "./types";
 import { colAToN, getCoverSheet } from "./utils";
@@ -134,9 +135,7 @@ export const applyDashboardLayout = () => {
     applyRegionFormatting(coverSheet, region);
   }
 
-  // renderSidebarContent();
-  // renderSidebarContentFoo();
-  renderSidebarContentBar();
+  renderSidebarContent();
 };
 
 const makeSparseSizeLookupArray = (

@@ -88,3 +88,8 @@ export const maybeColAToN = (colA?: string) =>
 export const assertUnreachable = (value: never): never => {
   throw new Error(`Unreachable code block: ${String(value)}`);
 };
+
+export const wipeRange = (range: Range) => {
+  range.clearContent();
+  range.breakApart();
+};

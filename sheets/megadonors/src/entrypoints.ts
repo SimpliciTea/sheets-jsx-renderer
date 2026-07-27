@@ -1,6 +1,4 @@
-import { renderSidebarContentBar } from "./box-primitive-attempt";
 import { buildCoverSheetCharts } from "./charts";
-import { renderSidebarContentFoo } from "./components-attempt";
 import { KnownError } from "./errors";
 import { applyDashboardLayout } from "./layout";
 import type { LogEntry } from "./logging";
@@ -55,6 +53,4 @@ exposeEntrypoints({
   buildCoverSheetCharts,
   applyDashboardLayout,
   renderSidebarContent,
-  renderSidebarContentFoo,
-  renderSidebarContentBar,
 });
