@@ -1,17 +1,25 @@
 import pixelWidth from "string-pixel-width";
-import type { Orientation } from "./layout";
-import { getColWidth } from "./layout";
+import type { FontLine, HAlign, Orientation, VAlign } from "./layout";
+import { getColWidth, getRowHeight } from "./layout";
 import { debugLog } from "./logging";
 import { getLayoutRegion } from "./sidebar-content";
 import { theme } from "./theme";
 import { assertUnreachable, getCoverSheet } from "./utils";
 
-const _debugLogRegionState = (state: RegionState) => {
+/**
+ * TODOS:
+ * - LogLevel named loggers
+ * - work in themeing better, link styles basic rn
+ * - flex/automated grid spacing?
+ * - assess ordering of file functions, what should be factored into own files
+ */
+
+const _debugLogRegionContext = (context: RegionContext) => {
   debugLog({
-    ...state,
-    range: state.range.getA1Notation(),
-    contentRange: state.contentRange.getA1Notation(),
-    renderPointer: state.renderPointer.getA1Notation(),
+    ...context,
+    range: context.range.getA1Notation(),
+    contentRange: context.contentRange.getA1Notation(),
+    renderPointer: context.renderPointer.getA1Notation(),
   });
 };
 
@@ -20,7 +28,6 @@ const wipeRange = (range: Range) => {
   range.breakApart();
 };
 
-// TODO: return current parent state fns from components?
 export const renderSidebarContentFoo = () => {
   const coverSheet = getCoverSheet();
 
@@ -39,6 +46,26 @@ export const renderSidebarContentFoo = () => {
           padY: 1,
           gutterN: 2,
           children: [
+            SidebarSection({
+              title: "Settings",
+              children: [
+                Region({
+                  orientation: "row",
+                  children: [
+                    Text({ value: "Scale", styles: { fontWeight: "bold" } }),
+                  ],
+                }),
+                Region({
+                  orientation: "row",
+                  children: [
+                    Text({
+                      value: "Dollar Mode",
+                      styles: { fontWeight: "bold" },
+                    }),
+                  ],
+                }),
+              ],
+            }),
             SidebarSection({
               title: "Legend",
               children: [
@@ -60,18 +87,15 @@ export const renderSidebarContentFoo = () => {
               title: "Method Notes",
               gutterN: 1,
               children: [
-                Text({
-                  styles: { wrap: true },
+                Paragraph({
                   value:
                     "Scale: Shared uses the same axis range across cycles. Individual lets each cycle use its own range.",
                 }),
-                Text({
-                  styles: { wrap: true },
+                Paragraph({
                   value:
                     "Non-Coded = Total Contributions − To Democrats − To Republicans.",
                 }),
-                Text({
-                  styles: { wrap: true },
+                Paragraph({
                   value: "It does not mean politically neutral.",
                 }),
               ],
@@ -82,7 +106,29 @@ export const renderSidebarContentFoo = () => {
                 Text({ value: "Contributions Data:" }),
                 Region({
                   orientation: "row",
-                  children: [],
+                  children: [
+                    ...[2024, 2022, 2020, 2018].map((year) =>
+                      Link({
+                        label: year,
+                        href: makeCycleUrl(year),
+                        colCount: 4,
+                        styles: { hAlign: "center" },
+                      }),
+                    ),
+                  ],
+                }),
+                Region({
+                  orientation: "row",
+                  children: [
+                    ...[2016, 2014, 2012, 2010].map((year) =>
+                      Link({
+                        label: year,
+                        href: makeCycleUrl(year),
+                        colCount: 4,
+                        styles: { hAlign: "center" },
+                      }),
+                    ),
+                  ],
                 }),
               ],
             }),
@@ -93,35 +139,7 @@ export const renderSidebarContentFoo = () => {
   ]);
 };
 
-// renderText(props, "Contributions Data:", {
-//   weight: "bold",
-// });
-// // grid imperative first
-// props.orientation = "row";
-// for (const year of [2024, 2022, 2020, 2018]) {
-//   renderLink({
-//     region: props,
-//     text: year.toString(),
-//     href: makeCycleUrl(year),
-//     opts: { hAlign: "center", colCount: 4 },
-//   });
-// }
-// props.orientation = "col";
-// props.advanceRenderPointer();
-// props.orientation = "row";
-// for (const year of [2024, 2022, 2020, 2018]) {
-//   renderLink({
-//     region: props,
-//     text: year.toString(),
-//     href: makeCycleUrl(year),
-//     opts: { hAlign: "center", colCount: 4 },
-//   });
-// }
-// props.orientation = "col";
-// props.advanceRenderPointer();
-
-type RegionState = {
-  props: RegionProps;
+type RegionContext = {
   range: Range;
   contentRange: Range;
   contentRangeColCount: number;
@@ -129,6 +147,8 @@ type RegionState = {
   contentRangePxWidth: number;
   renderPointer: Range;
   orientation: Orientation;
+  slug?: string;
+  gutterN: number;
 
   // TODO: name here? something capturing "unflushed, should advance"?
   // TODO: how to handle when to increment cross-axis for given orientation?
@@ -140,13 +160,13 @@ type RegionState = {
   advanceRenderPointer: () => void;
 };
 
-const makeRegionState = (
+const makeRegionContext = (
   props: RegionProps,
-  parent?: RegionState,
-): RegionState => {
+  parentContext?: RegionContext,
+): RegionContext => {
   // TODO: some kind of context-like setup would be good for global state like currently rendering sheets
   const sheet = getCoverSheet();
-  const range = getRenderRegionRange(sheet, props, parent);
+  const range = getRenderRegionRange(sheet, props, parentContext);
   const contentRange = getRenderRegionContentRange(sheet, range, props);
   const renderPointer = contentRange.getCell(1, 1);
 
@@ -157,26 +177,27 @@ const makeRegionState = (
     .fill(null)
     .reduce((acc, _, i) => acc + getColWidth(cRangeStart + i), 0);
 
-  const state: RegionState = {
-    props,
+  const context: RegionContext = {
     range,
     contentRange,
     contentRangeColCount,
     contentRangeRowCount,
     renderPointer,
     contentRangePxWidth,
+    slug: props.slug,
+    gutterN: props.gutterN ?? 0,
     orientation: props.orientation ?? "col",
     renderedColCount: 0,
     renderedRowCount: 0,
     pointerColOffset: 0,
     pointerRowOffset: 0,
-    advanceRenderPointer: () => advanceRenderPointer(state),
+    advanceRenderPointer: () => advanceRenderPointer(context),
   };
 
-  return state;
+  return context;
 };
 
-type RenderFn = (parentState: RegionState) => void;
+type RenderFn = (parentContext: RegionContext) => void;
 
 // TODO: better approach for region root that doesn't get trapped with recurive parent dep?
 
@@ -194,33 +215,51 @@ type RegionProps = {
 };
 
 const Region: ComponentFn<RegionProps> = (props) => {
-  debugLog({ buildingRegion: props.slug ?? "anonymous" });
-  return (parentState) => {
-    debugLog({ renderingRegion: props.slug ?? "anonymous" });
-    const ownState = makeRegionState(props, parentState);
+  // debugLog({ buildingRegion: props.slug ?? "anonymous" });
+  return (parentContext) => {
+    // debugLog({ renderingRegion: props.slug ?? "anonymous" });
+    const ownContext = makeRegionContext(props, parentContext);
+
+    if (parentContext.slug?.includes("Settings")) {
+      debugLog({ is: "ownContext" });
+      _debugLogRegionContext(ownContext);
+      debugLog({ is: "parentContext" });
+      _debugLogRegionContext(parentContext);
+    }
 
     for (const child of props.children ?? []) {
-      child(ownState);
-      ownState.advanceRenderPointer();
+      child(ownContext);
+      ownContext.advanceRenderPointer();
     }
 
     // advance parent's render pointer
-    if (parentState) {
-      reportRenderSpace({
-        region: parentState,
-        rowCount: ownState.pointerRowOffset,
-        colCount: ownState.pointerColOffset,
-      });
+
+    if (parentContext.slug?.includes("Settings")) {
+      debugLog({ is: "ownContext" });
+      _debugLogRegionContext(ownContext);
+      debugLog({ is: "parentContext" });
+      _debugLogRegionContext(parentContext);
     }
+    // TODO WITH WRAPPING?
+    const [colCount, rowCount] =
+      ownContext.orientation === "row"
+        ? [ownContext.pointerColOffset, ownContext.renderedRowCount]
+        : [ownContext.renderedColCount, ownContext.pointerRowOffset];
+
+    reportRenderSpace({
+      context: parentContext,
+      rowCount,
+      colCount,
+    });
   };
 };
 
 const renderRoot = (children: RenderFn[]) => {
-  const rootState = makeRegionState({ slug: "root" });
+  const rootContext = makeRegionContext({ slug: "root" });
 
-  // _debugLogRegionState(rootState);
+  // _debugLogRegionContext(rootContext);
 
-  return Region({ slug: "root", children })(rootState);
+  return Region({ slug: "root", children })(rootContext);
 };
 
 type SidebarSectionProps = {
@@ -259,47 +298,118 @@ type LegendRowProps = {
 const LegendEntry = ({ label, color }: LegendRowProps) =>
   Text({ value: `■ ${label}`, styles: { color } });
 
-const fudgeFactor = 1.1;
-const lineHeightRatioAssumption = 1.6;
+/**
+ * Twerkin on:
+ *
+ * Now tha tI'm trying to render box items in a row, I need to decide - does the
+ * item need to be able to measure it's own layout reqs?
+ *
+ * Should that be something that is wrapped into a Component() type wrapper fn?
+ *
+ * for now, let's check:
+ * - What level does the measurement need to happen at w.r.t. parent, siblings, etc?
+ * - First let's get one row that we know fits to render with fixed colSpans
+ * - then let's get a row that needs to wrap to fit to render
+ */
 
-const estimateTextRenderHeight = (
-  containerWidthPx: number,
-  text: string,
-  size = 10,
-) => {
-  const textWidth = pixelWidth(text, { font: "arial", size });
-  const lineCount = Math.ceil((textWidth * fudgeFactor) / containerWidthPx);
-  return lineCount * size * lineHeightRatioAssumption;
+// estimate from UI
+const INNATE_CELL_H_PAD_PX = 4;
+
+const supportedFonts = [
+  "andale mono",
+  "arial",
+  "avenir",
+  "avenir next",
+  "comic sans ms",
+  "courier new",
+  "georgia",
+  "helvetica",
+  "impact",
+  "inter",
+  "times new roman",
+  "trebuchet ms",
+  "verdana",
+  "webdings",
+  "open sans",
+  "tahoma",
+  "quantify",
+] as const;
+
+const resolveFontFamily = (context: RegionContext) => {
+  const family = context.renderPointer.getFontFamily().toLowerCase();
+  return supportedFonts.find((f) => f === family) ?? "arial";
 };
 
-const getTextRenderRowCount = (
-  renderPointer: Range,
-  containerWidthPx: number,
-  text: string,
-) => {
-  const fontSize = renderPointer.getFontSize();
-  const textHeightPx = estimateTextRenderHeight(
-    containerWidthPx,
-    text,
-    fontSize,
-  );
-  const sheet = renderPointer.getSheet();
+const getFontSizePx = (context: RegionContext) => {
+  const sizePt = context.renderPointer.getFontSize();
+  const sizePx = sizePt * (96 / 72);
 
-  const startRow = renderPointer.getRow();
-  let pointer = startRow;
-  let acc = sheet.getRowHeight(startRow);
-
-  while (acc < textHeightPx) {
-    pointer++;
-    acc += sheet.getRowHeight(pointer);
-  }
-
-  return pointer - startRow + 1;
+  return sizePx;
 };
 
-type HAlign = "left" | "center" | "right" | "normal";
-type VAlign = "top" | "middle" | "bottom";
-type FontLine = "underline" | "line-through" | "none";
+const getTextWidth = (context: RegionContext, text: string) => {
+  // TODO: do we need to read off pointer, or can we pass from known values? can we decouple from context? should we?
+  const size = getFontSizePx(context);
+  const weight = context.renderPointer.getFontWeight();
+  const style = context.renderPointer.getFontStyle();
+  const font = resolveFontFamily(context);
+
+  const textWidth = pixelWidth(text, {
+    font,
+    size,
+    bold: weight === "bold",
+    italic: style === "italic",
+  });
+
+  return textWidth;
+};
+
+const estimateTextRenderHeight = (context: RegionContext, text: string) => {
+  // TODO: scope to near context, e.g. fixed cols, offset render in row, etc
+  const boundingWidthPx = context.contentRangePxWidth;
+  const fontSizePt = context.renderPointer.getFontSize();
+  const textWidthPx = getTextWidth(context, text);
+
+  const lineCount = Math.max(1, Math.ceil(textWidthPx / boundingWidthPx));
+
+  const lineHeightPx = Math.round(fontSizePt * 1.6);
+
+  return {
+    lineCount,
+    lineHeightPx,
+    textHeightPx: lineCount * lineHeightPx + 5,
+  };
+};
+
+const getTextRenderRowCount = (context: RegionContext, text: string) => {
+  const { textHeightPx } = estimateTextRenderHeight(context, text);
+
+  const startRow = context.renderPointer.getRow();
+
+  let pointerRow = startRow;
+  let acc = getRowHeight(startRow);
+
+  while (acc < textHeightPx) acc += getRowHeight(++pointerRow);
+
+  return pointerRow - startRow + 1;
+};
+
+const getTextRenderColCount = (context: RegionContext, text: string) => {
+  const { lineCount } = estimateTextRenderHeight(context, text);
+
+  if (lineCount > 1) return context.contentRangeColCount;
+
+  const textWidthPx = getTextWidth(context, text);
+  const withInnatePadding = textWidthPx + 2 * INNATE_CELL_H_PAD_PX;
+
+  const startCol = context.renderPointer.getColumn();
+  let pointerCol = startCol;
+  let acc = getColWidth(startCol);
+
+  while (acc < withInnatePadding) acc += getColWidth(++pointerCol);
+
+  return pointerCol - startCol + 1;
+};
 
 type TextStyles = {
   fontSize?: number;
@@ -369,102 +479,118 @@ type TextProps = {
 
 // TODO: explore SpreadsheetApp text styles?
 // TODO: use set options API?
-const Text: ComponentFn<TextProps> = (props) => (regionState) => {
-  setRangeStyles(regionState.renderPointer, {
-    ...props.styles,
-    wrap: props.styles?.wrap ?? true,
+const Text: ComponentFn<TextProps> = (props) => (context) => {
+  setRangeStyles(context.renderPointer, props.styles);
+
+  const colCount =
+    props.colCount ?? getTextRenderColCount(context, props.value);
+  const rowCount = getTextRenderRowCount(context, props.value);
+
+  debugLog({
+    text: props.value,
+    colCount,
+    rowCount,
   });
 
-  const colCount = props.colCount ?? regionState.contentRangeColCount;
-  const rowCount = getTextRenderRowCount(
-    regionState.renderPointer,
-    regionState.contentRangePxWidth,
-    props.value,
-  );
+  if (context.orientation === "row" && !props.styles?.wrap) {
+    if (getAvailableColSpace(context) < colCount) {
+      throw new Error("Non-Wrapping Text cannot fit in parent row");
+    }
+  }
 
   // TODO: potential perf test, merge before styling? if so, be sure row count is measured with resolved text size
-  regionState.renderPointer
+  context.renderPointer
     .offset(0, 0, rowCount, colCount)
     .merge()
     .setValue(props.value);
 
   // record used space and advance render pointer
-  reportRenderSpace({ region: regionState, rowCount, colCount });
+  reportRenderSpace({ context, rowCount, colCount });
 };
 
+type ParagraphProps = {
+  value: string;
+  styles?: Omit<RangeStyles, "wrap">;
+  colCount?: number;
+};
+
+const Paragraph: ComponentFn<ParagraphProps> = (props) =>
+  Text({ ...props, styles: { ...props.styles, wrap: true } });
+
 type LinkProps = {
-  label: string;
+  label: string | number;
   href: string;
   styles?: RangeStyles;
   colCount?: number;
 };
 
-const Link: ComponentFn<LinkProps> = (props) => (regionState) => {
-  setRangeStyles(regionState.renderPointer, {
+/**
+ * SCRATCH: Text Row Layout
+ * - default full-width may be undesirable, should depend on container orientation? treat all text as block?
+ */
+
+// TODO: work theming into new render component pattern
+const Link: ComponentFn<LinkProps> = (props) => (context) => {
+  setRangeStyles(context.renderPointer, {
     ...props.styles,
+    fontSize: props.styles?.fontSize ?? 10,
+    color: props.styles?.color ?? theme.colors.sidebarLink, // TODO - region/default/inheritance w/e
     wrap: props.styles?.wrap ?? true,
     fontLine: props.styles?.fontLine ?? "underline",
   });
 
-  // collect config w. fallback defaults
-  const colCount = props.colCount ?? regionState.contentRangeColCount;
-  const rowCount = getTextRenderRowCount(
-    regionState.renderPointer,
-    regionState.contentRangePxWidth,
-    props.label,
-  );
+  const parsedLabel = props.label.toString();
 
-  const size = opts?.size ?? region.def.defaultFontSize ?? 10;
-  const color = opts?.color ?? region.def.defaultLinkColor ?? null;
-  const weight = opts?.weight ?? "normal";
-  const hAlign = opts?.hAlign ?? "normal";
+  const colCount =
+    props.colCount ?? getTextRenderColCount(context, parsedLabel);
+  const rowCount = getTextRenderRowCount(context, parsedLabel);
+
+  if (context.orientation === "row" && !props.styles?.wrap) {
+    if (getAvailableColSpace(context) < colCount) {
+      throw new Error("Non-Wrapping Text cannot fit in parent row");
+    }
+  }
 
   const richText = SpreadsheetApp.newRichTextValue()
-    .setText(text)
-    .setLinkUrl(href)
+    .setText(parsedLabel)
+    .setLinkUrl(props.href)
     .build();
 
-  // render the stuff
-  region.renderPointer
+  context.renderPointer
     .offset(0, 0, rowCount, colCount)
     .merge()
-    .setFontLine("underline")
-    .setWrap(true)
-    .setVerticalAlignment("top")
-    .setHorizontalAlignment(hAlign)
     .setRichTextValue(richText);
 
   // record used space and advance render pointer
-  reportRenderSpace({ region, rowCount, colCount });
-  region.advanceRenderPointer();
+  reportRenderSpace({ context, rowCount, colCount });
 
   return { renderedRowCount: rowCount, renderedColCount: colCount };
 };
 
 type RecordRenderSpaceParams = {
-  region: RegionState;
+  context: RegionContext;
   rowCount: number;
   colCount: number;
 };
 
 const reportRenderSpace = ({
-  region,
+  context,
   rowCount,
   colCount,
 }: RecordRenderSpaceParams) => {
-  switch (region.orientation) {
+  switch (context.orientation) {
     case "row": {
-      region.renderedColCount = colCount;
-      region.renderedRowCount = Math.max(region.renderedRowCount, rowCount);
+      context.renderedColCount = colCount;
+      context.renderedRowCount = Math.max(context.renderedRowCount, rowCount);
       break;
     }
     case "col": {
-      region.renderedColCount = Math.max(region.renderedColCount, colCount);
-      region.renderedRowCount = rowCount;
+      context.renderedColCount = Math.max(context.renderedColCount, colCount);
+      context.renderedRowCount = rowCount;
       break;
     }
     default:
-      return assertUnreachable(region.orientation);
+      return assertUnreachable(context.orientation);
   }
 };
 
@@ -476,41 +602,41 @@ const reportRenderSpace = ({
  * })
  */
 
-const advanceRenderPointer = (state: RegionState) => {
+const advanceRenderPointer = (context: RegionContext) => {
   let rowOffset: number;
   let colOffset: number;
-  const gutterN = state.props.gutterN ?? 0;
+  const gutterN = context.gutterN ?? 0;
 
-  debugLog({
-    slug: state.props.slug,
-    gutter: gutterN,
-  });
+  // debugLog({
+  //   slug: context.props.slug,
+  //   gutter: gutterN,
+  // });
 
   // p sure only columns need carriage return as currently implemented?
-  switch (state.orientation) {
+  switch (context.orientation) {
     case "col": {
       [rowOffset, colOffset] = [
-        state.renderedRowCount + gutterN,
-        -state.pointerColOffset,
+        context.renderedRowCount + gutterN,
+        -context.pointerColOffset,
       ];
 
-      state.renderedRowCount = 0;
-      state.renderedColCount = 0;
-      state.pointerColOffset = 0;
-      state.pointerRowOffset += rowOffset;
+      context.renderedRowCount = 0;
+      context.renderedColCount = 0;
+      context.pointerColOffset = 0;
+      context.pointerRowOffset += rowOffset;
       break;
     }
     case "row": {
-      [rowOffset, colOffset] = [0, state.renderedColCount + gutterN];
-      state.renderedColCount = 0;
-      state.pointerColOffset += colOffset;
+      [rowOffset, colOffset] = [0, context.renderedColCount + gutterN];
+      context.renderedColCount = 0;
+      context.pointerColOffset += colOffset;
       break;
     }
     default:
-      return assertUnreachable(state.orientation);
+      return assertUnreachable(context.orientation);
   }
 
-  state.renderPointer = state.renderPointer.offset(rowOffset, colOffset);
+  context.renderPointer = context.renderPointer.offset(rowOffset, colOffset);
 };
 
 const makeCycleUrl = (year: number) =>
@@ -525,7 +651,6 @@ const makeCycleUrl = (year: number) =>
 
 /**
  * TODO: Sources Section
- * - [x] render header
  * - [ ] direct render grid of 8 text
  * - [ ] render a richtext segment in a string
  * - [ ] render a small grid
@@ -533,27 +658,33 @@ const makeCycleUrl = (year: number) =>
  * - [ ] auto-wrap for fluid width element
  */
 
+const getAvailableColSpace = (context: RegionContext) =>
+  context.contentRangeColCount - context.pointerColOffset;
+
+const getAvailableRowSpace = (context: RegionContext) =>
+  context.contentRangeRowCount - context.pointerRowOffset;
+
 // TODO: probably just split these instead of the series of ternaries?
 //       or maybe something like... if not parent, create parent from sheet root space?
 export const getRenderRegionRange = (
   sheet: Sheet,
   props: RegionProps,
-  parent?: RegionState,
+  parentContext?: RegionContext,
 ) => {
   const { colSpan, rowSpan } = props;
 
   const sheetMaxCols = sheet.getMaxColumns();
   const sheetMaxRows = sheet.getMaxRows();
 
-  const [colStart, rowStart] = parent
-    ? [parent.renderPointer.getColumn(), parent.renderPointer.getRow()]
+  const [colStart, rowStart] = parentContext
+    ? [
+        parentContext.renderPointer.getColumn(),
+        parentContext.renderPointer.getRow(),
+      ]
     : [1, 1];
 
-  const [availableColSpace, availableRowSpace] = parent
-    ? [
-        parent.contentRangeColCount - parent.pointerColOffset,
-        parent.contentRangeRowCount - parent.pointerRowOffset,
-      ]
+  const [availableColSpace, availableRowSpace] = parentContext
+    ? [getAvailableColSpace(parentContext), getAvailableRowSpace(parentContext)]
     : [sheetMaxCols, sheetMaxRows];
 
   const resolvedColSpan = colSpan ?? availableColSpace;

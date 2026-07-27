@@ -1,6 +1,8 @@
-import { renderSidebarContentFoo } from "./components-attempt";
+// import { renderSidebarContent } from "./sidebar-content";
+// import { renderSidebarContentFoo } from "./components-attempt";
+import { renderSidebarContentBar } from "./box-primitive-attempt";
 import { KnownError } from "./errors";
-import { renderSidebarContent } from "./sidebar-content";
+import { debugLog } from "./logging";
 import { theme } from "./theme";
 import type { ColA } from "./types";
 import { colAToN, getCoverSheet } from "./utils";
@@ -16,7 +18,7 @@ import { colAToN, getCoverSheet } from "./utils";
 /**
  * TODO: move style objects into proper Sheets style objs?
  */
-const DEFAULT_ROW_HEIGHT = 10 as const;
+const DEFAULT_ROW_HEIGHT = 3 as const;
 const DEFAULT_COL_WIDTH = 100 as const;
 const DEFAULT_PAD_SIZE = 10 as const;
 
@@ -24,6 +26,9 @@ export let sortedColTuples: AxisSpan[] = [];
 export let sortedRowTuples: AxisSpan[] = [];
 
 export type Orientation = "row" | "col";
+export type HAlign = "left" | "center" | "right" | "normal";
+export type VAlign = "top" | "middle" | "bottom";
+export type FontLine = "underline" | "line-through" | "none";
 
 export type LayoutRegionDef = {
   colSpan: SimpleAxisSpan;
@@ -34,6 +39,8 @@ export type LayoutRegionDef = {
   defaultFontColor?: string;
   defaultFontSize?: number;
   defaultLinkColor?: string;
+  defaultHAlign?: HAlign;
+  defaultVAlign?: VAlign;
 };
 
 type RowSpanSizingDef = {
@@ -90,6 +97,7 @@ export const regionConfig = {
     bgColor: theme.colors.sidebarBg,
     defaultFontColor: theme.colors.textHighlight,
     defaultLinkColor: theme.colors.sidebarLink,
+    defaultVAlign: "middle",
     padding: "XY",
     orientation: "col",
   },
@@ -97,9 +105,12 @@ export const regionConfig = {
     colSpan: { start: colAToN("S") },
     rowSpan: { start: 1 },
     bgColor: theme.colors.pageBg,
+    defaultVAlign: "top",
     orientation: "col",
   },
 } as const satisfies RegionConfig;
+
+type LayoutRegionSlug = keyof typeof regionConfig;
 
 let colWidths: number[];
 let rowHeights: number[];
@@ -124,7 +135,8 @@ export const applyDashboardLayout = () => {
   }
 
   // renderSidebarContent();
-  renderSidebarContentFoo();
+  // renderSidebarContentFoo();
+  renderSidebarContentBar();
 };
 
 const makeSparseSizeLookupArray = (
@@ -150,11 +162,25 @@ const makeSparseSizeLookupArray = (
   return out;
 };
 
+// cols array is both congiguous till the last defined region,
+// and values start at 1-index to match column lookup.
+
+// two col layout:
+// [_, 10, 10]
+// colWidths.length === 3;
+
+// coln == 2;
+// colN == colWidths.length - 1;
+// can index.
+
+// colN == 3;
+// colN == colWidths.length;
+// can't index;
 export const getColWidth = (colN: number) => {
   if (!colWidths) parseLayoutConfig();
 
   // if past end, return tail if unbounded, default if bounded, on given axis
-  if (colN > colWidths.length + 1) {
+  if (colN > colWidths.length - 1) {
     return colWidthsTailUnbounded
       ? colWidths[colWidths.length - 1]
       : DEFAULT_COL_WIDTH;
@@ -167,7 +193,7 @@ export const getRowHeight = (rowN: number) => {
   if (!rowHeights) parseLayoutConfig();
 
   // if past end, return tail if unbounded, default if bounded, on given axis
-  if (rowN > rowHeights.length + 1) {
+  if (rowN > rowHeights.length - 1) {
     return rowHeightsTailUnbounded
       ? rowHeights[rowHeights.length - 1]
       : DEFAULT_COL_WIDTH;
@@ -337,8 +363,18 @@ const applyAxisSizing = (
   }
 };
 
-export const getLayoutRegionRange = (sheet: Sheet, region: LayoutRegionDef) => {
-  const { colSpan, rowSpan } = region;
+const derefRegion = (
+  ref: LayoutRegionDef | LayoutRegionSlug,
+): LayoutRegionDef => {
+  if (typeof ref !== "string") return ref;
+  return regionConfig[ref];
+};
+
+export const getLayoutRegionRange = (
+  sheet: Sheet,
+  regionRef: LayoutRegionDef | LayoutRegionSlug,
+) => {
+  const { colSpan, rowSpan } = derefRegion(regionRef);
 
   const rowSpanLength = rowSpan.end
     ? rowSpan.end - rowSpan.start + 1
@@ -406,9 +442,16 @@ const applyGlobalFormatting = (sheet: Sheet) => {
 };
 
 // apply region-specific formatting
+// TODO: replace with styling helpers
 const applyRegionFormatting = (sheet: Sheet, region: LayoutRegionDef) => {
   const range = getLayoutRegionRange(sheet, region);
 
   range.setBackground(region.bgColor ?? null);
   range.setFontColor(region.defaultFontColor ?? null);
+  range.setHorizontalAlignment(region.defaultHAlign ?? null);
+  range.setVerticalAlignment(region.defaultVAlign ?? null);
+
+  if (region.defaultFontSize) {
+    range.setFontSize(region.defaultFontSize);
+  }
 };
