@@ -77,7 +77,7 @@ export const layoutConfig = {
     },
     content: {
       start: "S",
-      colWidth: DEFAULT_COL_WIDTH,
+      colWidth: 86,
       padWidth: DEFAULT_PAD_SIZE,
     },
   },

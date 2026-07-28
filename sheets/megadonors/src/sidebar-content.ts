@@ -1,9 +1,16 @@
+import { ChartBlock } from "./charts2";
 import { getLayoutRegionRange } from "./layout";
 import type { RangeStyles } from "./primitives";
 import { Link, Region, Root, Text } from "./primitives";
 import type { ComponentFn, RenderFn } from "./render-context";
 import { theme } from "./theme";
-import { getCoverSheet, wipeRange } from "./utils";
+import {
+  getColFromRange,
+  getCoverSheet,
+  getNamedSheet,
+  getRootSheet,
+  wipeRange,
+} from "./utils";
 
 export const renderSidebarContent = () => {
   const coverSheet = getCoverSheet();
@@ -27,16 +34,30 @@ export const renderSidebarContent = () => {
               children: [
                 Region({
                   orientation: "row",
+                  gutter: 4,
                   children: [
                     Text({ value: "Scale", styles: { fontWeight: "bold" } }),
+                    Dropdown({
+                      options: ["Shared", "Individual"] as const,
+                      defaultValue: "Shared",
+                      rangeName: "settings__scale_mode",
+                      colCount: 8,
+                    }),
                   ],
                 }),
                 Region({
                   orientation: "row",
+                  gutter: 1,
                   children: [
                     Text({
                       value: "Dollar Mode",
                       styles: { fontWeight: "bold" },
+                    }),
+                    Dropdown({
+                      options: ["Nominal", "2024 Dollars"] as const,
+                      defaultValue: "2024 Dollars",
+                      rangeName: "settings__dollar_mode",
+                      colCount: 8,
                     }),
                   ],
                 }),
@@ -110,6 +131,7 @@ export const renderSidebarContent = () => {
             }),
           ],
         }),
+        DashboardContent(),
       ],
     }),
   ]);
@@ -164,3 +186,107 @@ const Paragraph: ComponentFn<ParagraphProps> = (props) =>
 
 const makeCycleUrl = (year: number) =>
   `https://www.opensecrets.org/elections-overview/biggest-donors?cycle=${year}`;
+
+type DropdownProps<T extends readonly string[] = []> = {
+  defaultValue: T[number];
+  options: T;
+  colCount?: number;
+  rangeName?: string; // TODO: extract to generic home for component ranges?
+};
+
+/**
+ * TODO:
+ * - derive options/default value from named sheet range?
+ * - set options as named sheet range?
+ * - background color theming
+ */
+
+type DropdownComponentFn = <T extends readonly string[]>(
+  props: DropdownProps<T>,
+) => RenderFn;
+
+export const Dropdown: DropdownComponentFn =
+  ({ defaultValue, options, rangeName, ...rest }) =>
+  (context) => {
+    const textRenderFn = Text({ value: defaultValue, ...rest });
+
+    // TODO: do these become duplicates in sheets object model on subsequent runs? or fall off after AS invocation?
+    const validationRule = SpreadsheetApp.newDataValidation()
+      .requireValueInList([...options], true)
+      .setAllowInvalid(false)
+      .build();
+
+    /**
+     * TODO:
+     *
+     * Thinking this technically works 'cause the parent hasn't advanced the render yet,
+     * but it's a touch decoupled and relies on implicit knowledge to stay correct...
+     *
+     * - should primitives also (or only) return their range after render?
+     * - could a promise wrapper for .thenable be ergonomic?
+     */
+    const renderResult = textRenderFn(context);
+    context.renderPointer.setDataValidation(validationRule);
+
+    /**
+     * for Named Ranges:
+     * - lift up to somewhere generic? feels too specific here.
+     * - Also need to manage duplicates.
+     * - Also probably want to clear existing before building dash? .....although that's risky... mayb domain-slug-prefix for app-owned?
+     * - can only read value from cell 1 - should we just use the render pointer?
+     */
+    if (rangeName) {
+      getRootSheet().setNamedRange(rangeName, context.renderPointer);
+    }
+
+    return renderResult;
+  };
+
+const DashboardContent = (): RenderFn => {
+  // TODO: lift when fixing SidebarContent/component model hierarchy... or maybe Region should be compatible with a layout region slug?
+  const coverSheet = getCoverSheet();
+
+  const layoutRegionRange = getLayoutRegionRange(coverSheet, "sidebar");
+  wipeRange(layoutRegionRange);
+
+  return Region({
+    slug: "content",
+    colSpan: layoutRegionRange.getNumColumns(),
+    rowSpan: layoutRegionRange.getNumRows(),
+    gutter: 6,
+    children: [
+      /** Page Header */
+      Region({
+        children: [
+          Text({
+            value: "Top Individual Federal Election Contributors",
+            styles: { fontSize: 20, fontWeight: "bold" },
+          }),
+          Text({
+            value:
+              "OpenSecrets top individual federal contributors, grouped by party-coded recipient buckets.",
+            styles: { color: theme.colors.textPrimaryMuted },
+          }),
+        ],
+      }),
+
+      /** Charts columns */
+      Region({
+        orientation: "row",
+        children: [
+          /** Cycle Charts Column */
+          Region({
+            gutter: 8,
+            children: [
+              /** Cycle Chart Blocks */
+              ...getColFromRange<number>(
+                getNamedSheet("Metadata").getRange("B2:B"),
+                1,
+              ).map((cycleYear, i) => ChartBlock({ cycleYear, cycleIndex: i })),
+            ],
+          }),
+        ],
+      }),
+    ],
+  });
+};

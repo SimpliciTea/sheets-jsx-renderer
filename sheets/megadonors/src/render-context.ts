@@ -12,15 +12,16 @@ import { assertUnreachable, getCoverSheet } from "./utils";
  * - [ ] auto-wrap for fluid width element
  */
 
-export type RenderedSize = {
+export type RenderResult = {
   renderedColCount: number;
   renderedRowCount: number;
 };
 
-export type RenderFn = (parentContext: RenderContext) => RenderedSize;
+export type RenderFn = (parentContext: RenderContext) => RenderResult;
 
-export type ComponentFn<T> = (props: T) => RenderFn;
+export type ComponentFn<T = undefined> = (props: T) => RenderFn;
 
+// TODO: might be carrying too much semantically or literally after series of refactors
 export type RenderContext = {
   range: Range;
   contentRange: Range;
@@ -32,14 +33,12 @@ export type RenderContext = {
   slug?: string;
   gutter: number;
 
-  // TODO: name here? something capturing "unflushed, should advance"?
-  // TODO: how to handle when to increment cross-axis for given orientation?
   renderedRowCount: number;
   renderedColCount: number;
   pointerColOffset: number;
   pointerRowOffset: number;
 
-  advanceRenderPointer: (childSize: RenderedSize) => void;
+  advanceRenderPointer: (childSize: RenderResult) => void;
 };
 
 export const makeRenderContext = (
@@ -75,8 +74,8 @@ export const makeRenderContext = (
     renderedColCount: 0,
     pointerColOffset: 0,
     pointerRowOffset: 0,
-    advanceRenderPointer: (childSize: RenderedSize) =>
-      advanceRenderPointer(context, childSize),
+    advanceRenderPointer: (renderResult: RenderResult) =>
+      advanceRenderPointer(context, renderResult),
   };
 
   return context;
@@ -85,7 +84,7 @@ export const makeRenderContext = (
 // TODO: revisit if/when wrapping supported
 const advanceRenderPointer = (
   ctx: RenderContext,
-  { renderedColCount, renderedRowCount }: RenderedSize,
+  { renderedColCount, renderedRowCount }: RenderResult,
 ) => {
   switch (ctx.orientation) {
     case "col": {

@@ -5,7 +5,7 @@ import { _debugLogRenderPointer } from "./logging";
 import type { ComponentFn, RenderContext, RenderFn } from "./render-context";
 import { getAvailableColSpace, makeRenderContext } from "./render-context";
 import { theme } from "./theme";
-import { assertUnreachable } from "./utils";
+import { assertUnreachable, pxToColSpan, pxToRowSpan } from "./utils";
 
 /**
  * TODOS:
@@ -31,6 +31,13 @@ export type RegionProps = {
   children?: RenderFn[];
 };
 
+/**
+ * TODO:
+ * - maybe still just expose as HStack/VStack to disambiguate Region and LayoutRegion terms?
+ * - wrapping
+ * - distributing
+ * - flowing (growing/shrink/gap children)
+ */
 export const Region: ComponentFn<RegionProps> = (props) => {
   return (context) => {
     const state = makeRenderContext(props, context);
@@ -59,6 +66,7 @@ type TextProps = {
 
 // TODO: explore SpreadsheetApp text styles?
 // TODO: use set options API?
+// TODO: Maybe this should just be Value? as the cell level primitive? Seems like that's a good base, can create others off it?
 export const Text: ComponentFn<TextProps> = (props) => (context) => {
   setRangeStyles(context.renderPointer, props.styles);
 
@@ -72,13 +80,10 @@ export const Text: ComponentFn<TextProps> = (props) => (context) => {
     }
   }
 
-  // TODO: potential perf test, merge before styling? if so, be sure row count is measured with resolved text size
-  context.renderPointer
-    .offset(0, 0, rowCount, colCount)
-    .merge()
-    .setValue(props.value);
-
-  return { renderedRowCount: rowCount, renderedColCount: colCount };
+  return {
+    renderedRowCount: rowCount,
+    renderedColCount: colCount,
+  };
 };
 
 type LinkProps = {
@@ -89,6 +94,7 @@ type LinkProps = {
 };
 
 // TODO: work theming into new render component pattern
+// TODO: as primitive, should perhaps just be RichText()?
 export const Link: ComponentFn<LinkProps> = (props) => (context) => {
   setRangeStyles(context.renderPointer, {
     ...props.styles,
@@ -120,7 +126,10 @@ export const Link: ComponentFn<LinkProps> = (props) => (context) => {
     .merge()
     .setRichTextValue(richText);
 
-  return { renderedRowCount: rowCount, renderedColCount: colCount };
+  return {
+    renderedRowCount: rowCount,
+    renderedColCount: colCount,
+  };
 };
 
 // estimate from UI
@@ -194,32 +203,17 @@ const estimateTextRenderHeight = (context: RenderContext, text: string) => {
 
 const getTextRenderRowCount = (context: RenderContext, text: string) => {
   const { textHeightPx } = estimateTextRenderHeight(context, text);
-
-  const startRow = context.renderPointer.getRow();
-
-  let pointerRow = startRow;
-  let acc = getRowHeight(startRow);
-
-  while (acc < textHeightPx) acc += getRowHeight(++pointerRow);
-
-  return pointerRow - startRow + 1;
+  return pxToRowSpan(textHeightPx, context.renderPointer.getRow());
 };
 
 const getTextRenderColCount = (context: RenderContext, text: string) => {
   const { lineCount } = estimateTextRenderHeight(context, text);
-
   if (lineCount > 1) return context.contentRangeColCount;
 
   const textWidthPx = getTextWidth(context, text);
   const withInnatePadding = textWidthPx + 2 * INNATE_CELL_H_PAD_PX;
 
-  const startCol = context.renderPointer.getColumn();
-  let pointerCol = startCol;
-  let acc = getColWidth(startCol);
-
-  while (acc < withInnatePadding) acc += getColWidth(++pointerCol);
-
-  return pointerCol - startCol + 1;
+  return pxToColSpan(withInnatePadding, context.renderPointer.getColumn());
 };
 
 type TextStyles = {
