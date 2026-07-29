@@ -1,16 +1,29 @@
-import { ChartBlock } from "./charts2";
+import { AllCyclesAggChartBlock, CycleChartBlock } from "./charts2";
 import { getLayoutRegionRange } from "./layout";
 import type { RangeStyles } from "./primitives";
-import { Link, Region, Root, Text } from "./primitives";
+import {
+  HStack,
+  LayoutRegion,
+  Link,
+  Region,
+  Root,
+  Text,
+  VStack,
+} from "./primitives";
 import type { ComponentFn, RenderFn } from "./render-context";
 import { theme } from "./theme";
 import {
-  getColFromRange,
+  getColValuesFromRange,
   getCoverSheet,
   getNamedSheet,
   getRootSheet,
   wipeRange,
 } from "./utils";
+
+/**
+ * TODO:
+ * - ergonomic setup for writing metadata somewhere?
+ */
 
 export const renderSidebarContent = () => {
   const coverSheet = getCoverSheet();
@@ -20,20 +33,18 @@ export const renderSidebarContent = () => {
   wipeRange(layoutRegionRange);
 
   Root([
-    Region({
-      orientation: "row",
+    HStack({
+      slug: "PAGE",
+      debug: true,
       children: [
-        Region({
-          colSpan: layoutRegionRange.getNumColumns(),
-          padX: 1,
-          padY: 1,
+        LayoutRegion({
+          regionSlug: "sidebar",
           gutter: 4,
           children: [
             SidebarSection({
               title: "Settings",
               children: [
-                Region({
-                  orientation: "row",
+                HStack({
                   gutter: 4,
                   children: [
                     Text({ value: "Scale", styles: { fontWeight: "bold" } }),
@@ -45,8 +56,7 @@ export const renderSidebarContent = () => {
                     }),
                   ],
                 }),
-                Region({
-                  orientation: "row",
+                HStack({
                   gutter: 1,
                   children: [
                     Text({
@@ -63,6 +73,7 @@ export const renderSidebarContent = () => {
                 }),
               ],
             }),
+
             SidebarSection({
               title: "Legend",
               children: [
@@ -80,6 +91,7 @@ export const renderSidebarContent = () => {
                 }),
               ],
             }),
+
             SidebarSection({
               title: "Method Notes",
               gutter: 1,
@@ -97,12 +109,13 @@ export const renderSidebarContent = () => {
                 }),
               ],
             }),
+
+            // TODO: inflation number sources
             SidebarSection({
               title: "Sources",
               children: [
                 Text({ value: "Contributions Data:" }),
-                Region({
-                  orientation: "row",
+                HStack({
                   children: [
                     ...[2024, 2022, 2020, 2018].map((year) =>
                       Link({
@@ -114,8 +127,7 @@ export const renderSidebarContent = () => {
                     ),
                   ],
                 }),
-                Region({
-                  orientation: "row",
+                HStack({
                   children: [
                     ...[2016, 2014, 2012, 2010].map((year) =>
                       Link({
@@ -173,7 +185,7 @@ type LegendRowProps = {
 };
 
 const LegendEntry = ({ label, color }: LegendRowProps) =>
-  Text({ value: `■ ${label}`, styles: { color } });
+  Text({ value: `■ ${label}`, colCount: 10, styles: { color } });
 
 type ParagraphProps = {
   value: string;
@@ -242,21 +254,21 @@ export const Dropdown: DropdownComponentFn =
     return renderResult;
   };
 
+// TODO: chart titles need formulas to adjust with the dollar mode setting
 const DashboardContent = (): RenderFn => {
-  // TODO: lift when fixing SidebarContent/component model hierarchy... or maybe Region should be compatible with a layout region slug?
-  const coverSheet = getCoverSheet();
+  const cycleYears = getColValuesFromRange<number>(
+    getNamedSheet("Metadata").getRange("B2:B9"),
+    1,
+  );
 
-  const layoutRegionRange = getLayoutRegionRange(coverSheet, "sidebar");
-  wipeRange(layoutRegionRange);
-
-  return Region({
-    slug: "content",
-    colSpan: layoutRegionRange.getNumColumns(),
-    rowSpan: layoutRegionRange.getNumRows(),
+  return LayoutRegion({
+    regionSlug: "content",
     gutter: 6,
+    debug: true,
     children: [
       /** Page Header */
-      Region({
+      VStack({
+        debug: true,
         children: [
           Text({
             value: "Top Individual Federal Election Contributors",
@@ -264,27 +276,30 @@ const DashboardContent = (): RenderFn => {
           }),
           Text({
             value:
-              "OpenSecrets top individual federal contributors, grouped by party-coded recipient buckets.",
+              "OpenSecrets top individual federal contributors, grouped by party-coded recipient buckets.", // TODO: dollar-value toggle formula
             styles: { color: theme.colors.textPrimaryMuted },
           }),
         ],
       }),
 
       /** Charts columns */
-      Region({
-        orientation: "row",
+      HStack({
+        debug: true,
         children: [
           /** Cycle Charts Column */
-          Region({
+          VStack({
+            debug: true,
             gutter: 8,
             children: [
               /** Cycle Chart Blocks */
-              ...getColFromRange<number>(
-                getNamedSheet("Metadata").getRange("B2:B"),
-                1,
-              ).map((cycleYear, i) => ChartBlock({ cycleYear, cycleIndex: i })),
+              ...cycleYears.map((cycleYear, i) =>
+                CycleChartBlock({ cycleYear, cycleIndex: i }),
+              ),
             ],
           }),
+
+          /** All Cycles Aggregate chart column */
+          AllCyclesAggChartBlock({ debug: true }),
         ],
       }),
     ],

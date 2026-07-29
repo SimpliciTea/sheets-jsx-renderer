@@ -2,7 +2,7 @@ import { theme } from "./theme";
 import {
   assertUnreachable,
   colAToN,
-  getColFromRange,
+  getColValuesFromRange,
   getCoverSheet,
   getNamedRange,
   getNamedSheet,
@@ -105,7 +105,7 @@ export const buildCoverSheetCharts = () => {
 
 // TODO JL: sort better, own write order best (need to add back metadata sheet writes to this fn)
 const getCyclesFromMetadata = () => {
-  const dataSheetNames = getColFromRange<string>(
+  const dataSheetNames = getColValuesFromRange<string>(
     getNamedRange("DataSheetNames"),
     1,
   );

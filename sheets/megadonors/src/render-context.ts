@@ -23,6 +23,8 @@ export type ComponentFn<T = undefined> = (props: T) => RenderFn;
 
 // TODO: might be carrying too much semantically or literally after series of refactors
 export type RenderContext = {
+  slug?: string;
+  sheet: Sheet;
   range: Range;
   contentRange: Range;
   contentRangeColCount: number;
@@ -30,7 +32,6 @@ export type RenderContext = {
   contentRangePxWidth: number;
   renderPointer: Range;
   orientation: Orientation;
-  slug?: string;
   gutter: number;
 
   renderedRowCount: number;
@@ -61,13 +62,14 @@ export const makeRenderContext = (
     .reduce((acc, _, i) => acc + getColWidth(cRangeStart + i), 0);
 
   const context: RenderContext = {
+    slug: props.slug,
+    sheet,
     range,
     contentRange,
     contentRangeColCount,
     contentRangeRowCount,
     renderPointer,
     contentRangePxWidth,
-    slug: props.slug,
     gutter: props.gutter ?? 0,
     orientation: props.orientation ?? "col",
     renderedRowCount: 0,

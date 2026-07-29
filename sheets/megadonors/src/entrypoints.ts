@@ -5,6 +5,13 @@ import type { LogEntry } from "./logging";
 import { runLogs } from "./logging";
 import { renderSidebarContent } from "./sidebar-content";
 
+/**
+ * TODO:
+ * - AppsScript native errors escape script execution try/catch block and result in
+ *   a top-level response that's independent of this try-catch... any way we can scoop that
+ *   so that we're still getting our runLogs in the response?
+ */
+
 export type EntrypointResult =
   | {
       success: true;
@@ -26,7 +33,7 @@ const wrapEntrypointFn =
   () => {
     try {
       const res = fn();
-      return { success: true, data: res, runLogs };
+      return { success: true, data: res ?? null, runLogs };
     } catch (error) {
       const details = error instanceof KnownError ? error.details : undefined;
       const message = error instanceof Error ? error.message : undefined;

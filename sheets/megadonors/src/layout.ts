@@ -1,6 +1,3 @@
-// import { renderSidebarContent } from "./sidebar-content";
-// import { renderSidebarContentFoo } from "./components-attempt";
-
 import { KnownError } from "./errors";
 import { debugLog } from "./logging";
 import { renderSidebarContent } from "./sidebar-content";
@@ -19,7 +16,7 @@ import { colAToN, getCoverSheet } from "./utils";
 /**
  * TODO: move style objects into proper Sheets style objs?
  */
-const DEFAULT_ROW_HEIGHT = 3 as const;
+const DEFAULT_ROW_HEIGHT = 7 as const;
 const DEFAULT_COL_WIDTH = 100 as const;
 const DEFAULT_PAD_SIZE = 10 as const;
 
@@ -34,7 +31,6 @@ export type FontLine = "underline" | "line-through" | "none";
 export type LayoutRegionDef = {
   colSpan: SimpleAxisSpan;
   rowSpan: SimpleAxisSpan;
-  orientation: Orientation;
   padding?: "X" | "Y" | "XY";
   bgColor?: string;
   defaultFontColor?: string;
@@ -58,7 +54,7 @@ type ColSpanSizingDef = {
   colWidth: number;
 };
 
-type LayoutConfig = {
+type AxisConfig = {
   colSizing: Record<string, ColSpanSizingDef>;
   rowSizing: Record<string, RowSpanSizingDef>;
 };
@@ -67,7 +63,7 @@ type RegionConfig = Record<string, LayoutRegionDef>;
 
 type SimpleAxisSpan = { start: number; end?: number };
 
-export const layoutConfig = {
+export const axisConfig = {
   colSizing: {
     sidebar: {
       start: "A",
@@ -88,30 +84,29 @@ export const layoutConfig = {
       padHeight: DEFAULT_PAD_SIZE,
     },
   },
-} as const satisfies LayoutConfig;
+} as const satisfies AxisConfig;
 
 // TODO: rethink region configs - just layout boxes via renderer path instead?
-export const regionConfig = {
+export const layoutRegionConfig = {
   sidebar: {
     colSpan: { start: colAToN("A"), end: colAToN("R") },
     rowSpan: { start: 1 },
+    padding: "XY",
     bgColor: theme.colors.sidebarBg,
     defaultFontColor: theme.colors.textHighlight,
     defaultLinkColor: theme.colors.sidebarLink,
     defaultVAlign: "middle",
-    padding: "XY",
-    orientation: "col",
   },
   content: {
     colSpan: { start: colAToN("S") },
     rowSpan: { start: 1 },
     bgColor: theme.colors.pageBg,
-    defaultVAlign: "top",
-    orientation: "col",
+    padding: "XY",
+    defaultVAlign: "middle",
   },
 } as const satisfies RegionConfig;
 
-type LayoutRegionSlug = keyof typeof regionConfig;
+export type LayoutRegionSlug = keyof typeof layoutRegionConfig;
 
 let colWidths: number[];
 let rowHeights: number[];
@@ -129,13 +124,80 @@ export const applyDashboardLayout = () => {
   clearAppliedSheetFormatting(coverSheet);
 
   applyAxisSizing(coverSheet, colSpans, rowSpans);
+  calibrateSheetLength(coverSheet);
   applyGlobalFormatting(coverSheet);
 
-  for (const region of Object.values(regionConfig)) {
+  for (const region of Object.values(layoutRegionConfig)) {
     applyRegionFormatting(coverSheet, region);
   }
 
+  clearAllCharts(coverSheet);
   renderSidebarContent();
+};
+
+/**
+ * TODO: temp fix - would like to explore dynamic spreadsheet sizing, and even
+ *       if not, render attempts off spreadsheet space should be captured in-house
+ *       with a clearer error message than e.g. "ranges must include at least one row"
+ *
+ *       Currently naively using DEFAULT_ROW_HEIGHT only for sheet end sizing
+ */
+const targetSheetLengthPx = 6000;
+
+const calibrateSheetLength = (sheet: Sheet) => {
+  const lastRowN = sheet.getMaxRows();
+
+  const sheetHeightPx = Array.from({ length: lastRowN }, (_, i) =>
+    getRowHeight(i + 1),
+  ).reduce((acc, curr) => acc + curr);
+
+  // grow if needed
+  debugLog({ sheetHeight: sheetHeightPx, targetSheetLengthPx });
+  if (sheetHeightPx < targetSheetLengthPx) {
+    const neededRows = Math.ceil(
+      (targetSheetLengthPx - sheetHeightPx) / DEFAULT_ROW_HEIGHT,
+    );
+    debugLog({ neededRows });
+    sheet.insertRowsAfter(lastRowN, neededRows);
+    sheet.setRowHeights(lastRowN + 1, neededRows, DEFAULT_ROW_HEIGHT);
+  }
+
+  // shrink if needed
+  const excessHeightPx = sheetHeightPx - targetSheetLengthPx;
+  if (excessHeightPx) {
+    let rowsToTrim = -1;
+    let trimHeightPx = 0;
+    let rowPointer = lastRowN;
+
+    while (trimHeightPx < excessHeightPx) {
+      rowsToTrim++;
+      trimHeightPx += getRowHeight(rowPointer--);
+    }
+
+    if (rowsToTrim > 0) {
+      sheet.deleteRows(lastRowN - rowsToTrim, rowsToTrim);
+    }
+  }
+};
+
+export const clearAllCharts = (sheet: Sheet) => {
+  const existingCharts = sheet.getCharts();
+
+  // TODO: probably find a way to make sure we're only removing charts we own?
+  //       OR always wipe everything so builds are just deterministic for cover sheet always?
+
+  // const cycleCharts = existingCharts.filter((chart) => {
+  //   const title = chart.getOptions().get("title");
+  //   return [
+  //     "Top 40 Individual Megadonors",
+  //     "Totals from Top 100 Individuals",
+  //   ].includes(title);
+  // });
+
+  // clear existing cycle charts
+  for (const chart of existingCharts) {
+    sheet.removeChart(chart);
+  }
 };
 
 const makeSparseSizeLookupArray = (
@@ -205,7 +267,7 @@ const parseLayoutConfig = () => {
   const colSpans: AxisSpan[] = [];
   const rowSpans: AxisSpan[] = [];
 
-  const { colSizing, rowSizing } = layoutConfig;
+  const { colSizing, rowSizing } = axisConfig;
 
   for (const [slug, span] of Object.entries(colSizing)) {
     colSpans.push(...parseAxisSpans(span, `${slug}-cols`));
@@ -363,17 +425,20 @@ const applyAxisSizing = (
 };
 
 const derefRegion = (
-  ref: LayoutRegionDef | LayoutRegionSlug,
+  regionOrRef: LayoutRegionDef | LayoutRegionSlug,
 ): LayoutRegionDef => {
-  if (typeof ref !== "string") return ref;
-  return regionConfig[ref];
+  if (typeof regionOrRef !== "string") return regionOrRef;
+  return layoutRegionConfig[regionOrRef];
 };
+
+export const getLayoutRegionDef = (slug: LayoutRegionSlug): LayoutRegionDef =>
+  layoutRegionConfig[slug];
 
 export const getLayoutRegionRange = (
   sheet: Sheet,
-  regionRef: LayoutRegionDef | LayoutRegionSlug,
+  regionOrRef: LayoutRegionDef | LayoutRegionSlug,
 ) => {
-  const { colSpan, rowSpan } = derefRegion(regionRef);
+  const { colSpan, rowSpan } = derefRegion(regionOrRef);
 
   const rowSpanLength = rowSpan.end
     ? rowSpan.end - rowSpan.start + 1
@@ -453,4 +518,32 @@ const applyRegionFormatting = (sheet: Sheet, region: LayoutRegionDef) => {
   if (region.defaultFontSize) {
     range.setFontSize(region.defaultFontSize);
   }
+};
+
+export const getColSpanWidthPx = (startCol: number, colSpan: number) =>
+  Array.from({ length: colSpan }, (_, i) => getColWidth(startCol + i)).reduce(
+    (acc, curr) => acc + curr,
+  );
+
+export const getRowSpanHeightPx = (startRow: number, rowSpan: number) =>
+  Array.from({ length: rowSpan }, (_, i) => getRowHeight(startRow + i)).reduce(
+    (acc, curr) => acc + curr,
+  );
+
+export const pxToColSpan = (px: number, startCol: number) => {
+  let pointerCol = startCol;
+  let acc = getColWidth(startCol);
+
+  while (acc < px) acc += getColWidth(++pointerCol);
+
+  return pointerCol - startCol + 1;
+};
+
+export const pxToRowSpan = (px: number, startRow: number) => {
+  let pointerRow = startRow;
+  let acc = getRowHeight(startRow);
+
+  while (acc < px) acc += getRowHeight(++pointerRow);
+
+  return pointerRow - startRow + 1;
 };

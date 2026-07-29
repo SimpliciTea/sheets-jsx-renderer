@@ -1,5 +1,3 @@
-import { getColWidth, getRowHeight } from "./layout";
-
 export const getNamedRange = (name: string) => {
   const rootSheet = getRootSheet();
 
@@ -9,7 +7,10 @@ export const getNamedRange = (name: string) => {
   return range;
 };
 
-export const getColFromRange = <T extends number | boolean | string | Date>(
+/** Note: Does not filter; avoid unbounded ranges. */
+export const getColValuesFromRange = <
+  T extends number | boolean | string | Date,
+>(
   range: Range,
   colNumber: number,
   skipHeaderRow = false,
@@ -93,32 +94,4 @@ export const assertUnreachable = (value: never): never => {
 export const wipeRange = (range: Range) => {
   range.clearContent();
   range.breakApart();
-};
-
-export const getColSpanWidthPx = (startCol: number, colSpan: number) =>
-  Array.from({ length: colSpan }, (_, i) => getColWidth(startCol + i)).reduce(
-    (acc, curr) => acc + curr,
-  );
-
-export const getRowSpanHeightPx = (startRow: number, rowSpan: number) =>
-  Array.from({ length: rowSpan }, (_, i) => getRowHeight(startRow + i)).reduce(
-    (acc, curr) => acc + curr,
-  );
-
-export const pxToColSpan = (px: number, startCol: number) => {
-  let pointerCol = startCol;
-  let acc = getColWidth(startCol);
-
-  while (acc < px) acc += getColWidth(++pointerCol);
-
-  return pointerCol - startCol + 1;
-};
-
-export const pxToRowSpan = (px: number, startRow: number) => {
-  let pointerRow = startRow;
-  let acc = getRowHeight(startRow);
-
-  while (acc < px) acc += getRowHeight(++pointerRow);
-
-  return pointerRow - startRow + 1;
 };

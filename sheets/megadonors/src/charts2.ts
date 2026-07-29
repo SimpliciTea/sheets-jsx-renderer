@@ -1,14 +1,13 @@
+import { getColSpanWidthPx, getRowSpanHeightPx, pxToRowSpan } from "./layout";
+import { debugLog } from "./logging";
 import { Region, Text } from "./primitives";
 import type { ComponentFn, RenderContext, RenderFn } from "./render-context";
 import { theme } from "./theme";
 import {
   assertUnreachable,
-  getColSpanWidthPx,
   getCoverSheet,
   getNamedSheet,
-  getRowSpanHeightPx,
   makeA1,
-  pxToColSpan as pxToRowSpan,
 } from "./utils";
 
 /**
@@ -44,6 +43,7 @@ type SingleChartSourceDef = ChartSourceDefBase & {
 
 type ChartSourceDef = StackedChartSourceDef | SingleChartSourceDef;
 
+// TODO: settle on a format that can scoop these directly off a source sheet?
 const chartSources = {
   top40Series: {
     sheetName: "Chart Sources",
@@ -63,6 +63,13 @@ const chartSources = {
     blockSize: 1,
     lookaheadRowCount: 1,
   },
+  allCyclesAgg: {
+    sheetName: "Chart Sources",
+    format: ChartSourceFormat.Single,
+    colStart: "A",
+    colEnd: "D",
+    rowStart: 2,
+  },
 } as const satisfies Record<string, ChartSourceDef>;
 
 /**
@@ -77,24 +84,33 @@ const ChartHeader: ComponentFn<ChartHeaderProps> = (props: ChartHeaderProps) =>
   Text({ value: props.value, styles: { fontSize: 16, fontWeight: "bold" } });
 
 type ChartBlockProps = {
+  slug?: string;
+  debug?: boolean;
   cycleYear: number;
   cycleIndex: number;
 };
 
-export const ChartBlock: ComponentFn<ChartBlockProps> = ({
+// TODO: Inspect and Fix values, e.g. Elon's 2024 row shows $200 mil should be $290 mil, etc.
+export const CycleChartBlock: ComponentFn<ChartBlockProps> = ({
   cycleYear,
   cycleIndex,
+  slug,
+  debug,
 }) => {
-  const top40Sources = getChartSourceRanges(
+  const top40SourceRanges = getChartSourceRanges(
     chartSources.top40Series,
     cycleIndex,
   );
-  const top100AggSources = getChartSourceRanges(
+  const top100AggSourceRanges = getChartSourceRanges(
     chartSources.top100AggSeries,
     cycleIndex,
   );
 
+  debugLog({ cycleYear });
+
   return Region({
+    slug,
+    debug,
     children: [
       ChartHeader({ value: `${cycleYear} Cycle` }),
       Region({
@@ -107,18 +123,48 @@ export const ChartBlock: ComponentFn<ChartBlockProps> = ({
               colSpan: 6,
               rowSpan: pxToRowSpan(620, context.renderPointer.getRow()),
               chartOpts: top40ChartOpts,
-              ...top40Sources,
+              ...top40SourceRanges,
             })(context),
           (context) =>
             Chart({
-              type: ChartType.Bar,
+              type: ChartType.Column,
               colSpan: 5,
               rowSpan: pxToRowSpan(620, context.renderPointer.getRow()),
               chartOpts: top100AggChartOpts,
-              ...top100AggSources,
+              ...top100AggSourceRanges,
             })(context),
         ],
       }),
+    ],
+  });
+};
+
+type AllCyclesAggChartBlockProps = {
+  slug?: string;
+  debug?: boolean;
+};
+
+export const AllCyclesAggChartBlock: ComponentFn<
+  AllCyclesAggChartBlockProps
+> = ({ slug, debug }) => {
+  const sourceRanges = getChartSourceRanges(chartSources.allCyclesAgg);
+
+  return Region({
+    slug,
+    debug,
+    children: [
+      ChartHeader({
+        value:
+          "All Cycles (2010-2024) Aggregate, By Contributor (2024 Dollars)",
+      }),
+      (context) =>
+        Chart({
+          type: ChartType.Bar,
+          colSpan: 9,
+          rowSpan: pxToRowSpan(5100, context.renderPointer.getRow()),
+          chartOpts: allCyclesAggChartOpts,
+          ...sourceRanges,
+        })(context),
     ],
   });
 };
@@ -138,10 +184,6 @@ type LegendOptions = {
   position?: LegendPosition;
 };
 
-type AxisTextPosition = "out" | "in" | "none";
-
-type AxisViewWindow = { min?: number; max?: number };
-
 type AxisFormat =
   | "none"
   | "decimal"
@@ -157,17 +199,33 @@ type GridlineOptions = {
   count?: number;
 };
 
-type AxisOptions = {
-  title?: string;
+type CommonAxisOptions = {
+  direction?: 1 | -1;
+  textPosition?: "out" | "in" | "none";
   textStyle?: ChartTextStyle;
+  title?: string;
   titleTextStyle?: ChartTextStyle;
-  textPosition?: AxisTextPosition;
+};
+
+// axis with continuous category, e.g. money axis in a spent-by-person chart
+type ContinuousAxisOptions = CommonAxisOptions & {
+  format?: AxisFormat;
   gridlines?: GridlineOptions;
   minorGridlines?: GridlineOptions;
   logScale?: boolean;
-  viewWindow?: AxisViewWindow;
-  format?: AxisFormat;
+  minValue?: number;
+  maxValue?: number;
+  viewWindow?: {
+    min?: number;
+    max?: number;
+  };
+};
+
+// axis with discrete categories, e.g. people axis in a spent-by-person chart
+type DiscreteAxisOptions = CommonAxisOptions & {
   showTextEvery?: number;
+  slantedText?: boolean;
+  slantedTextAngle?: number;
 };
 
 type BarOptions = {
@@ -178,7 +236,7 @@ type BarOptions = {
  * Partial, building as needed; will have parts that are generic and should be factored out and shared
  * Full opts available at: https://developers.google.com/apps-script/chart-configuration-options#bar-config-options
  */
-type BarChartOptions = {
+type CommonBarAndColumnChartOptions = {
   useFirstColumnAsDomain?: boolean;
   isStacked?: boolean;
   backgroundColor?: string;
@@ -186,20 +244,45 @@ type BarChartOptions = {
   title?: string;
   titleTextStyle?: ChartTextStyle;
   legend?: LegendOptions;
-  hAxis?: AxisOptions;
-  vAxis?: AxisOptions;
   bar?: BarOptions;
 };
 
-type ChartOptions<T extends ChartType> = {
-  [ChartType.Bar]: BarChartOptions;
-}[T];
+type BarChartOptions = CommonBarAndColumnChartOptions & {
+  hAxis?: ContinuousAxisOptions;
+  hAxes?: ContinuousAxisOptions[];
+  vAxis?: DiscreteAxisOptions;
+  vAxes?: never;
+};
 
-// biome-ignore-start lint/style/useLiteralEnumMembers: Inheriting values from AppsScript types
+type ColumnChartOptions = CommonBarAndColumnChartOptions & {
+  hAxis?: DiscreteAxisOptions;
+  hAxes?: never;
+  vAxis?: ContinuousAxisOptions;
+  vAxes?: ContinuousAxisOptions[];
+};
+
 enum ChartType {
-  Bar = Charts.ChartType.BAR,
+  Bar,
+  Column,
 }
-// biome-ignore-end lint/style/useLiteralEnumMembers: end
+
+type ChartOptionsByType = {
+  [ChartType.Bar]: BarChartOptions;
+  [ChartType.Column]: ColumnChartOptions;
+};
+
+type ChartOptions<T extends ChartType> = ChartOptionsByType[T];
+
+const toSheetsChartType = (chartType: ChartType) => {
+  switch (chartType) {
+    case ChartType.Bar:
+      return Charts.ChartType.BAR;
+    case ChartType.Column:
+      return Charts.ChartType.COLUMN;
+    default:
+      throw assertUnreachable(chartType);
+  }
+};
 
 type ChartProps<T extends ChartType> = {
   type: T;
@@ -219,20 +302,6 @@ type ChartProps<T extends ChartType> = {
   chartOpts: ChartOptions<T>;
 };
 
-const getChartDims = (
-  context: RenderContext,
-  colSpan: number,
-  rowSpan: number,
-) => {
-  const anchorRow = context.renderPointer.getRow();
-  const anchorCol = context.renderPointer.getColumn();
-
-  const widthPx = getColSpanWidthPx(anchorCol, colSpan);
-  const heightPx = getRowSpanHeightPx(anchorRow, rowSpan);
-
-  return { anchorRow, anchorCol, widthPx, heightPx };
-};
-
 const Chart =
   <T extends ChartType>(props: ChartProps<T>): RenderFn =>
   (context) => {
@@ -240,7 +309,7 @@ const Chart =
 
     const chart = getCoverSheet()
       .newChart()
-      .setChartType(Charts.ChartType.BAR)
+      .setChartType(toSheetsChartType(props.type))
       .setPosition(dims.anchorRow, dims.anchorCol, 0, 0)
       .setOption("width", dims.widthPx)
       .setOption("height", dims.heightPx)
@@ -254,6 +323,8 @@ const Chart =
     for (const [key, value] of Object.entries(props.chartOpts ?? {})) {
       chart.setOption(key, value);
     }
+
+    context.sheet.insertChart(chart.build());
 
     // TODO: fix, return actual render space
     return { renderedColCount: props.colSpan, renderedRowCount: props.rowSpan };
@@ -300,6 +371,20 @@ const getChartSourceRanges = (source: ChartSourceDef, blockIndex = 0) => {
   };
 };
 
+const getChartDims = (
+  context: RenderContext,
+  colSpan: number,
+  rowSpan: number,
+) => {
+  const anchorRow = context.renderPointer.getRow();
+  const anchorCol = context.renderPointer.getColumn();
+
+  const widthPx = getColSpanWidthPx(anchorCol, colSpan);
+  const heightPx = getRowSpanHeightPx(anchorRow, rowSpan);
+
+  return { anchorRow, anchorCol, widthPx, heightPx };
+};
+
 // TODO: dedupe chart opts, ergo wrapper, themed defaults, etc
 const top40ChartOpts: ChartOptions<ChartType.Bar> = {
   useFirstColumnAsDomain: true,
@@ -315,12 +400,9 @@ const top40ChartOpts: ChartOptions<ChartType.Bar> = {
   legend: { position: "none" },
   hAxis: {
     title: "Amount",
-    format: "short",
+    format: "currency",
     textStyle: { fontSize: 10, color: theme.colors.textPrimary },
-    titleTextStyle: {
-      fontSize: 10,
-      color: theme.colors.textPrimaryMuted,
-    },
+    titleTextStyle: { fontSize: 10, color: theme.colors.textPrimaryMuted },
     gridlines: { color: theme.colors.gridlines },
     viewWindow: { min: 0, max: 300_000_000 },
   },
@@ -330,7 +412,7 @@ const top40ChartOpts: ChartOptions<ChartType.Bar> = {
   },
 };
 
-const top100AggChartOpts: ChartOptions<ChartType.Bar> = {
+const top100AggChartOpts: ChartOptions<ChartType.Column> = {
   useFirstColumnAsDomain: true,
   title: "Combined Total from Top 100 Megadonors",
   isStacked: true,
@@ -345,7 +427,7 @@ const top100AggChartOpts: ChartOptions<ChartType.Bar> = {
   bar: { groupWidth: "92%" },
   vAxis: {
     title: "Amount",
-    format: "short",
+    format: "currency",
     textStyle: { fontSize: 10, color: theme.colors.textPrimary },
     titleTextStyle: { fontSize: 10, color: theme.colors.textPrimaryMuted },
     gridlines: { color: theme.colors.gridlines },
@@ -353,5 +435,23 @@ const top100AggChartOpts: ChartOptions<ChartType.Bar> = {
   },
   hAxis: {
     textStyle: { fontSize: 9, color: theme.colors.textPrimary },
+  },
+};
+
+const allCyclesAggChartOpts: ChartOptions<ChartType.Bar> = {
+  useFirstColumnAsDomain: true,
+  isStacked: true,
+  colors: theme.colors.chartData,
+  backgroundColor: theme.colors.chartBg,
+  legend: { position: "none" },
+  vAxis: {
+    showTextEvery: 1,
+    textStyle: { fontSize: 10, color: theme.colors.textPrimary },
+    titleTextStyle: { fontSize: 10, color: theme.colors.textPrimaryMuted },
+  },
+  hAxis: {
+    title: "Amount",
+    format: "currency",
+    gridlines: { color: theme.colors.gridlines },
   },
 };
