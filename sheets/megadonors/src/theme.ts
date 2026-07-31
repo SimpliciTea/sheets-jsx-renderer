@@ -11,6 +11,7 @@ export const colors = {
   lightGrey: "#cbd5e1",
   grey: "#6b7280",
   midnight: "#111827",
+  firstLight: "#1f2937",
 } as const;
 
 export const theme = {
@@ -26,6 +27,7 @@ export const theme = {
     sidebarBg: colors.midnight,
     sidebarHeader: colors.skyBlue,
     sidebarLink: colors.robinsEggBlue,
+    dropdownBg: colors.firstLight,
     parties: {
       dem: colors.blue,
       rep: colors.red,

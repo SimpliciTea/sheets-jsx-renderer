@@ -95,3 +95,36 @@ export const wipeRange = (range: Range) => {
   range.clearContent();
   range.breakApart();
 };
+
+export const typedKeys = <T extends Record<string, unknown>>(obj: T) =>
+  Object.keys(obj) as Array<keyof T>;
+
+export const blendHexColors = (
+  foreground: string,
+  background: string,
+  alpha: number,
+): string => {
+  const parse = (hex: string) => {
+    const value = hex.replace("#", "");
+
+    return [
+      Number.parseInt(value.slice(0, 2), 16),
+      Number.parseInt(value.slice(2, 4), 16),
+      Number.parseInt(value.slice(4, 6), 16),
+    ] as const;
+  };
+
+  const fg = parse(foreground);
+  const bg = parse(background);
+
+  const mixed = fg.map((channel, index) =>
+    Math.round(channel * alpha + bg[index] * (1 - alpha)),
+  );
+
+  return `#${mixed
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("")}`;
+};
+
+let id = 0;
+export const getIncrementingId = () => ++id;

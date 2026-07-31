@@ -1,8 +1,6 @@
-import { buildCoverSheetCharts } from "./charts";
 import { KnownError } from "./errors";
 import { applyDashboardLayout } from "./layout";
-import type { LogEntry } from "./logging";
-import { runLogs } from "./logging";
+import { LogEntry, runLogs } from "./logging";
 import { renderSidebarContent } from "./sidebar-content";
 
 /**
@@ -57,7 +55,6 @@ const exposeEntrypoints = (entrypoints: Record<string, () => unknown>) => {
 };
 
 exposeEntrypoints({
-  buildCoverSheetCharts,
   applyDashboardLayout,
   renderSidebarContent,
 });

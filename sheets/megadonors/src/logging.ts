@@ -1,4 +1,4 @@
-import type { RenderContext } from "./render-context";
+import { RenderContext } from "./render-context";
 
 /** TODO:
  * - LogLevel named loggers
@@ -42,7 +42,7 @@ export const debugLog = (
   Logger.log(entry);
 
   // manually print logged object to AppsScript UI view via `console.log`
-  console.log(payload);
+  // console.log(payload);
 };
 
 const isRange = (value: unknown): value is Range =>

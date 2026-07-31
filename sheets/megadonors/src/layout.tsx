@@ -1,9 +1,9 @@
 import { KnownError } from "./errors";
-import { debugLog } from "./logging";
-import { renderSidebarContent } from "./sidebar-content";
+import { makeRenderContext } from "./render-context";
+import { HAlign, VAlign } from "./styles";
 import { theme } from "./theme";
-import type { ColA } from "./types";
-import { colAToN, getCoverSheet } from "./utils";
+import { ColA } from "./types";
+import { colAToN, getCoverSheet, typedKeys } from "./utils";
 
 /**
  * Notes/thoughts:
@@ -22,11 +22,6 @@ const DEFAULT_PAD_SIZE = 10 as const;
 
 export let sortedColTuples: AxisSpan[] = [];
 export let sortedRowTuples: AxisSpan[] = [];
-
-export type Orientation = "row" | "col";
-export type HAlign = "left" | "center" | "right" | "normal";
-export type VAlign = "top" | "middle" | "bottom";
-export type FontLine = "underline" | "line-through" | "none";
 
 export type LayoutRegionDef = {
   colSpan: SimpleAxisSpan;
@@ -74,7 +69,7 @@ export const axisConfig = {
     content: {
       start: "S",
       colWidth: 86,
-      padWidth: DEFAULT_PAD_SIZE,
+      padWidth: DEFAULT_PAD_SIZE + 5,
     },
   },
   rowSizing: {
@@ -124,15 +119,25 @@ export const applyDashboardLayout = () => {
   clearAppliedSheetFormatting(coverSheet);
 
   applyAxisSizing(coverSheet, colSpans, rowSpans);
-  calibrateSheetLength(coverSheet);
+
+  const didAdjust = calibrateSheetSize(coverSheet);
+  if (didAdjust) applyAxisSizing(coverSheet, colSpans, rowSpans);
+
   applyGlobalFormatting(coverSheet);
 
-  for (const region of Object.values(layoutRegionConfig)) {
-    applyRegionFormatting(coverSheet, region);
+  for (const slug of typedKeys(layoutRegionConfig)) {
+    applyRegionFormatting(coverSheet, slug);
   }
 
   clearAllCharts(coverSheet);
-  renderSidebarContent();
+  // renderSidebarContent();
+  renderDashboard();
+};
+
+const renderDashboard = () => {
+  // const rootContext = makeRenderContext({ slug: "root" });
+  // const app = <Foo value="foo" />;
+  // app(rootContext);
 };
 
 /**
@@ -141,30 +146,52 @@ export const applyDashboardLayout = () => {
  *       with a clearer error message than e.g. "ranges must include at least one row"
  *
  *       Currently naively using DEFAULT_ROW_HEIGHT only for sheet end sizing
+ *       Currently naively using DEFAULT_COL_WIDTH only for sheet end sizing
  */
-const targetSheetLengthPx = 6000;
+const targetSheetSizePx = {
+  width: 2533,
+  height: 6000,
+};
 
-const calibrateSheetLength = (sheet: Sheet) => {
+const calibrateSheetSize = (sheet: Sheet) => {
   const lastRowN = sheet.getMaxRows();
+  const lastColN = sheet.getMaxColumns();
+  let didAdjust = false;
+
+  const { width: targetWidthPx, height: targetHeightPx } = targetSheetSizePx;
 
   const sheetHeightPx = Array.from({ length: lastRowN }, (_, i) =>
     getRowHeight(i + 1),
   ).reduce((acc, curr) => acc + curr);
 
+  const sheetWidthPx = Array.from({ length: lastColN }, (_, i) =>
+    getColWidth(i + 1),
+  ).reduce((acc, curr) => acc + curr);
+
   // grow if needed
-  debugLog({ sheetHeight: sheetHeightPx, targetSheetLengthPx });
-  if (sheetHeightPx < targetSheetLengthPx) {
+  if (sheetHeightPx < targetHeightPx) {
     const neededRows = Math.ceil(
-      (targetSheetLengthPx - sheetHeightPx) / DEFAULT_ROW_HEIGHT,
+      (targetHeightPx - sheetHeightPx) / DEFAULT_ROW_HEIGHT,
     );
-    debugLog({ neededRows });
+
     sheet.insertRowsAfter(lastRowN, neededRows);
     sheet.setRowHeights(lastRowN + 1, neededRows, DEFAULT_ROW_HEIGHT);
+    didAdjust = true;
+  }
+
+  if (sheetWidthPx < targetWidthPx) {
+    const neededCols = Math.ceil(
+      (targetWidthPx - sheetWidthPx) / DEFAULT_COL_WIDTH,
+    );
+
+    sheet.insertColumnsAfter(lastColN, neededCols);
+    sheet.setRowHeights(lastColN + 1, neededCols, DEFAULT_COL_WIDTH);
+    didAdjust = true;
   }
 
   // shrink if needed
-  const excessHeightPx = sheetHeightPx - targetSheetLengthPx;
-  if (excessHeightPx) {
+  const excessHeightPx = sheetHeightPx - targetHeightPx;
+  if (excessHeightPx > 0) {
     let rowsToTrim = -1;
     let trimHeightPx = 0;
     let rowPointer = lastRowN;
@@ -176,8 +203,28 @@ const calibrateSheetLength = (sheet: Sheet) => {
 
     if (rowsToTrim > 0) {
       sheet.deleteRows(lastRowN - rowsToTrim, rowsToTrim);
+      didAdjust = true;
     }
   }
+
+  const excessWidthPx = sheetWidthPx - targetWidthPx;
+  if (excessWidthPx > 0) {
+    let colsToTrim = -1;
+    let trimWidthPx = 0;
+    let colPointer = lastColN;
+
+    while (trimWidthPx < excessWidthPx) {
+      colsToTrim++;
+      trimWidthPx += getColWidth(colPointer--);
+    }
+
+    if (colsToTrim > 0) {
+      sheet.deleteRows(lastColN - colsToTrim, colsToTrim);
+      didAdjust = true;
+    }
+  }
+
+  return didAdjust;
 };
 
 export const clearAllCharts = (sheet: Sheet) => {
@@ -424,45 +471,55 @@ const applyAxisSizing = (
   }
 };
 
-const derefRegion = (
-  regionOrRef: LayoutRegionDef | LayoutRegionSlug,
-): LayoutRegionDef => {
-  if (typeof regionOrRef !== "string") return regionOrRef;
-  return layoutRegionConfig[regionOrRef];
-};
-
 export const getLayoutRegionDef = (slug: LayoutRegionSlug): LayoutRegionDef =>
   layoutRegionConfig[slug];
 
 export const getLayoutRegionRange = (
   sheet: Sheet,
-  regionOrRef: LayoutRegionDef | LayoutRegionSlug,
+  slug: LayoutRegionSlug,
+  debug = false,
 ) => {
-  const { colSpan, rowSpan } = derefRegion(regionOrRef);
+  const { colSpan, rowSpan } = getLayoutRegionDef(slug);
 
-  const rowSpanLength = rowSpan.end
+  const sheetRowCount = sheet.getMaxRows();
+  const sheetColCount = sheet.getMaxColumns();
+
+  const resolvedRowCount = rowSpan.end
     ? rowSpan.end - rowSpan.start + 1
-    : sheet.getMaxRows() - rowSpan.start + 1;
+    : sheetRowCount - rowSpan.start + 1;
 
-  const colSpanLength = colSpan.end
+  const resolvedColCount = colSpan.end
     ? colSpan.end - colSpan.start + 1
-    : sheet.getMaxColumns() - colSpan.start + 1;
+    : sheetColCount - colSpan.start + 1;
+
+  if (debug) {
+    // debugLog({
+    //   message: `[LAYOUT_REGION] ${slug ?? "*"}: getLayoutRegionRange()`,
+    //   defRowSpan: rowSpan,
+    //   defColSpan: colSpan,
+    //   sheetRowCount,
+    //   sheetColCount,
+    //   resolvedRowCount,
+    //   resolvedColCount,
+    // });
+  }
 
   return sheet.getRange(
     rowSpan.start,
     colSpan.start,
-    rowSpanLength,
-    colSpanLength,
+    resolvedRowCount,
+    resolvedColCount,
   );
 };
 
 export const getLayoutRegionContentRange = (
   sheet: Sheet,
-  region: LayoutRegionDef,
+  slug: LayoutRegionSlug,
+  debug = false,
 ) => {
-  const { colSpan, rowSpan, padding } = region;
+  const { colSpan, rowSpan, padding } = getLayoutRegionDef(slug);
 
-  if (!padding) return getLayoutRegionRange(sheet, region);
+  if (!padding) return getLayoutRegionRange(sheet, slug, debug);
 
   const [colStart, colEnd] = padding?.includes("X")
     ? [colSpan.start + 1, colSpan.end ? colSpan.end - 1 : 0]
@@ -507,8 +564,9 @@ const applyGlobalFormatting = (sheet: Sheet) => {
 
 // apply region-specific formatting
 // TODO: replace with styling helpers
-const applyRegionFormatting = (sheet: Sheet, region: LayoutRegionDef) => {
-  const range = getLayoutRegionRange(sheet, region);
+const applyRegionFormatting = (sheet: Sheet, slug: LayoutRegionSlug) => {
+  const region = getLayoutRegionDef(slug);
+  const range = getLayoutRegionRange(sheet, slug);
 
   range.setBackground(region.bgColor ?? null);
   range.setFontColor(region.defaultFontColor ?? null);

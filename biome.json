@@ -25,7 +25,8 @@
     "rules": {
       "preset": "recommended",
       "style": {
-        "useExponentiationOperator": "off"
+        "useExponentiationOperator": "off",
+        "useImportType": "off"
       }
     }
   },
