@@ -1,7 +1,10 @@
 import { RenderContext } from "./render-context";
 import { blendHexColors } from "./utils";
 
-export const debugPaintRenderBoxes = false;
+const config = {
+  paintRenderBoxes: false,
+  logRenderTree: false,
+};
 
 export const getDebugRenderBoxColor = (renderBoxDepth: number) => {
   const base = "#f6546a";
@@ -12,7 +15,7 @@ export const getDebugRenderBoxColor = (renderBoxDepth: number) => {
 };
 
 export const debugPaintRenderBox = (ctx: RenderContext, range?: Range) => {
-  if (!debugPaintRenderBoxes) return;
+  if (!config.paintRenderBoxes) return;
 
   // paint specific range's box if passed; otherwise, paint the context's render boxes.
   if (range) {
@@ -29,5 +32,51 @@ export const debugPaintRenderBox = (ctx: RenderContext, range?: Range) => {
 
     ctx.range.setBackground(rangeColor);
     ctx.contentRange.setBackground(cRangeColor);
+  }
+};
+
+export const debugPaintGutterBox = (ctx: RenderContext, gutter: number) => {
+  if (!config.paintRenderBoxes || !gutter) return;
+
+  const [colOffset, rowOffset] =
+    ctx.orientation === "col" ? [0, -gutter] : [-gutter, 0];
+
+  const [colCount, rowCount] =
+    ctx.orientation === "col"
+      ? [ctx.contentRangeColCount, gutter]
+      : [gutter, ctx.renderedRowCount];
+
+  const internalV = ctx.orientation === "row";
+  const internalH = ctx.orientation === "col";
+
+  ctx.renderPointer
+    .offset(rowOffset, colOffset, rowCount, colCount)
+    .setBorder(true, true, true, true, internalV, internalH);
+};
+
+export const renderTreeLogs: string[] = [];
+
+// TODO: maybe split content, gutter, padding in renderResult for clarity/adding/logging sake?
+export const debugLogRenderTree = (
+  ctx: RenderContext,
+  gutter: number,
+  step: number,
+) => {
+  if (!config.logRenderTree) return;
+
+  const pointer = [
+    "->".padStart(ctx.renderBoxDepth * 2, " "),
+    `[${ctx.slug}]:`,
+  ].join(" ");
+
+  const dir = ctx.orientation === "row" ? "cols" : "rows";
+  const resolvedStep = step - gutter;
+  const stepStr = `${dir} +${resolvedStep}`;
+
+  const padStr = `px ${ctx.padX} py ${ctx.padY}`;
+
+  renderTreeLogs.push(`${pointer} ${stepStr} ${padStr}`);
+  if (gutter) {
+    renderTreeLogs.push(`${pointer} gutter +${gutter}`);
   }
 };

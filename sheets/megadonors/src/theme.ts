@@ -18,7 +18,7 @@ export const theme = {
   colors: {
     textPrimary: colors.midnight,
     textPrimaryMuted: colors.grey,
-    textHighlight: colors.lightGrey,
+    textHighlight: colors.offWhite,
     chartData: [colors.blue, colors.red, colors.gold],
     chartBg: colors.white,
     pageBg: colors.offWhite,

@@ -1,6 +1,6 @@
 import { ChartSourceDef, ChartSourceFormat } from "@/chart-configs";
-import { getColSpanWidthPx, getRowSpanHeightPx } from "@/layout";
-import { RenderContext, RenderFn } from "@/render-context";
+import { getColSpanWidthPx, getRowSpanHeightPx } from "@/layout-config";
+import { RenderContext, RenderNode } from "@/render-context";
 import {
   assertUnreachable,
   getCoverSheet,
@@ -141,36 +141,44 @@ type ChartProps<T extends ChartType> = {
   chartOpts: ChartOptions<T>;
 };
 
-export const Chart =
-  <T extends ChartType>(props: ChartProps<T>): RenderFn =>
-  (context) => {
-    const dims = getChartDims(context, props.colSpan, props.rowSpan);
+export const Chart = <T extends ChartType>(
+  props: ChartProps<T>,
+  ctx: RenderContext,
+): RenderNode => {
+  const dims = getChartDims(ctx, props.colSpan, props.rowSpan);
 
-    const chart = getCoverSheet()
-      .newChart()
-      .setChartType(toSheetsChartType(props.type))
-      .setPosition(dims.anchorRow, dims.anchorCol, 0, 0)
-      .setOption("width", dims.widthPx)
-      .setOption("height", dims.heightPx)
-      .addRange(props.headerRange)
-      .addRange(props.dataRange)
-      .setNumHeaders(props.numHeaders ?? 1)
-      .setMergeStrategy(
-        props.mergeStrategy ?? Charts.ChartMergeStrategy.MERGE_ROWS,
-      );
+  const chart = getCoverSheet()
+    .newChart()
+    .setChartType(toSheetsChartType(props.type))
+    .setPosition(dims.anchorRow, dims.anchorCol, 0, 0)
+    .setOption("width", dims.widthPx)
+    .setOption("height", dims.heightPx)
+    .addRange(props.headerRange)
+    .addRange(props.dataRange)
+    .setNumHeaders(props.numHeaders ?? 1)
+    .setMergeStrategy(
+      props.mergeStrategy ?? Charts.ChartMergeStrategy.MERGE_ROWS,
+    );
 
-    for (const [key, value] of Object.entries(props.chartOpts ?? {})) {
-      chart.setOption(key, value);
-    }
+  for (const [key, value] of Object.entries(props.chartOpts ?? {})) {
+    chart.setOption(key, value);
+  }
 
-    context.sheet.insertChart(chart.build());
+  ctx.sheet.insertChart(chart.build());
 
-    // TODO: fix, return actual render space
-    return { renderedColCount: props.colSpan, renderedRowCount: props.rowSpan };
-  };
+  // TODO: cell should be able to render null value no?
+  return (
+    <cell colCount={props.colSpan} rowCount={props.rowSpan}>
+      {""}
+    </cell>
+  );
+};
 
 // TODO: explore getDataRegion() family of functions for chart source blocks
-const getChartSourceRanges = (source: ChartSourceDef, blockIndex = 0) => {
+export const getChartSourceRanges = (
+  source: ChartSourceDef,
+  blockIndex = 0,
+) => {
   const sourceSheet = getNamedSheet(source.sheetName);
 
   let dataRowStart: number;

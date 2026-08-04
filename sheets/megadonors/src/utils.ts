@@ -32,6 +32,23 @@ export const getCoverSheet = () => {
   return coverSheetRef;
 };
 
+const SCRATCH_SHEET_SLUG = "_super_secret_garden";
+
+let scratchSheetRef: Sheet | null = null;
+export const getScratchSheet = () => {
+  if (!scratchSheetRef) {
+    const rootSheet = getRootSheet();
+    scratchSheetRef = rootSheet.getSheetByName(SCRATCH_SHEET_SLUG);
+
+    if (!scratchSheetRef) {
+      scratchSheetRef = rootSheet.insertSheet(SCRATCH_SHEET_SLUG);
+      scratchSheetRef.hideSheet();
+    }
+  }
+
+  return scratchSheetRef;
+};
+
 const sheetRefs: Record<string, Sheet> = {};
 export const getNamedSheet = (name: string) => {
   if (!sheetRefs[name]) {
@@ -127,4 +144,10 @@ export const blendHexColors = (
 };
 
 let id = 0;
-export const getIncrementingId = () => ++id;
+const idsBySlug: Record<string, number> = {};
+export const getIncrementingId = (slug?: string) => {
+  if (!slug) return ++id;
+
+  if (!idsBySlug[slug]) idsBySlug[slug] = 0;
+  return ++idsBySlug[slug];
+};

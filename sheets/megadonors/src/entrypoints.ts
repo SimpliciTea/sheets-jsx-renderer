@@ -1,7 +1,7 @@
+import { renderTreeLogs } from "./debug-toggles";
 import { KnownError } from "./errors";
-import { applyDashboardLayout } from "./layout";
+import { applyDashboardLayout, renderDashboard } from "./layout-config";
 import { LogEntry, runLogs } from "./logging";
-import { renderSidebarContent } from "./sidebar-content";
 
 /**
  * TODO:
@@ -31,7 +31,7 @@ const wrapEntrypointFn =
   () => {
     try {
       const res = fn();
-      return { success: true, data: res ?? null, runLogs };
+      return { success: true, data: res ?? null, runLogs, renderTreeLogs };
     } catch (error) {
       const details = error instanceof KnownError ? error.details : undefined;
       const message = error instanceof Error ? error.message : undefined;
@@ -42,7 +42,8 @@ const wrapEntrypointFn =
         message: message ?? "Unknown error",
         details,
         stack,
-        runLogs,
+        runLogs: runLogs.length ? runLogs : undefined,
+        renderTreeLogs: renderTreeLogs.length ? renderTreeLogs : undefined,
       };
     }
   };
@@ -56,5 +57,5 @@ const exposeEntrypoints = (entrypoints: Record<string, () => unknown>) => {
 
 exposeEntrypoints({
   applyDashboardLayout,
-  renderSidebarContent,
+  renderDashboard,
 });

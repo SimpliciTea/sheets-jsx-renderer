@@ -1,5 +1,6 @@
+import { Dashboard } from "./components/Dashboard";
 import { KnownError } from "./errors";
-import { makeRenderContext } from "./render-context";
+import { RenderContext, renderRoot } from "./render-context";
 import { HAlign, VAlign } from "./styles";
 import { theme } from "./theme";
 import { ColA } from "./types";
@@ -18,7 +19,7 @@ import { colAToN, getCoverSheet, typedKeys } from "./utils";
  */
 const DEFAULT_ROW_HEIGHT = 7 as const;
 const DEFAULT_COL_WIDTH = 100 as const;
-const DEFAULT_PAD_SIZE = 10 as const;
+const DEFAULT_PAD_SIZE = 12 as const;
 
 export let sortedColTuples: AxisSpan[] = [];
 export let sortedRowTuples: AxisSpan[] = [];
@@ -63,13 +64,19 @@ export const axisConfig = {
     sidebar: {
       start: "A",
       end: "R",
-      colWidth: 14,
+      colWidth: 15,
       padWidth: DEFAULT_PAD_SIZE,
     },
-    content: {
+    contentCol1: {
       start: "S",
+      end: "AE",
       colWidth: 86,
-      padWidth: DEFAULT_PAD_SIZE + 5,
+      padWidth: DEFAULT_PAD_SIZE + 8,
+    },
+    contentCol2: {
+      start: "AF",
+      colWidth: 86,
+      padWidth: DEFAULT_PAD_SIZE + 8,
     },
   },
   rowSizing: {
@@ -134,10 +141,16 @@ export const applyDashboardLayout = () => {
   renderDashboard();
 };
 
-const renderDashboard = () => {
-  // const rootContext = makeRenderContext({ slug: "root" });
-  // const app = <Foo value="foo" />;
-  // app(rootContext);
+export const renderDashboard = () => {
+  renderRoot(<Dashboard />);
+};
+
+export const renderFoo = () => {
+  renderRoot(
+    <cell colCount={5} rowCount={3}>
+      foo
+    </cell>,
+  );
 };
 
 /**
@@ -185,7 +198,7 @@ const calibrateSheetSize = (sheet: Sheet) => {
     );
 
     sheet.insertColumnsAfter(lastColN, neededCols);
-    sheet.setRowHeights(lastColN + 1, neededCols, DEFAULT_COL_WIDTH);
+    sheet.setColumnWidths(lastColN + 1, neededCols, DEFAULT_COL_WIDTH);
     didAdjust = true;
   }
 
@@ -219,7 +232,7 @@ const calibrateSheetSize = (sheet: Sheet) => {
     }
 
     if (colsToTrim > 0) {
-      sheet.deleteRows(lastColN - colsToTrim, colsToTrim);
+      sheet.deleteColumns(lastColN - colsToTrim, colsToTrim);
       didAdjust = true;
     }
   }
@@ -552,6 +565,7 @@ const clearAppliedSheetFormatting = (sheet: Sheet) => {
   sheet.setHiddenGridlines(!theme.settings.gridlinesVisible);
   sheet.setColumnWidths(1, sheet.getMaxColumns(), DEFAULT_COL_WIDTH);
   sheet.setRowHeightsForced(1, sheet.getMaxRows(), DEFAULT_ROW_HEIGHT);
+  sheet.clearContents();
 
   const wholeSheetRange = getWholeSheetRange(sheet);
   wholeSheetRange.breakApart();
@@ -588,7 +602,9 @@ export const getRowSpanHeightPx = (startRow: number, rowSpan: number) =>
     (acc, curr) => acc + curr,
   );
 
-export const pxToColSpan = (px: number, startCol: number) => {
+export const pxToColSpan = (px: number, ctx: RenderContext) => {
+  const startCol = ctx.renderPointer.getColumn();
+
   let pointerCol = startCol;
   let acc = getColWidth(startCol);
 
@@ -597,9 +613,11 @@ export const pxToColSpan = (px: number, startCol: number) => {
   return pointerCol - startCol + 1;
 };
 
-export const pxToRowSpan = (px: number, startRow: number) => {
+export const pxToRowSpan = (px: number, ctx: RenderContext) => {
+  const startRow = ctx.renderPointer.getRow();
+
   let pointerRow = startRow;
-  let acc = getRowHeight(startRow);
+  let acc = getRowHeight(pointerRow);
 
   while (acc < px) acc += getRowHeight(++pointerRow);
 

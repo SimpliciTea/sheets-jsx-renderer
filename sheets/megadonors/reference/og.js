@@ -651,7 +651,7 @@ function addSettingsPanel_(sheet, selectedScaleMode, selectedDollarMode) {
     .merge()
     .setValue(
       "Scale: Shared uses the same axis range across cycles. Individual lets each cycle use its own range.\n\n" +
-        "Non-Coded = Total Contributions − To Democrats − To Republicans.\n\n" +
+        "Non-Coded = Total Contributions - To Democrats - To Republicans.\n\n" +
         "It does not mean politically neutral.\n\n" +
         "2024 Dollars uses CPI-U annual averages to estimate inflation-adjusted values."
     )

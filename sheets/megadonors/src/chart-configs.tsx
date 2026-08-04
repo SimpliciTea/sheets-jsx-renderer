@@ -1,11 +1,9 @@
 import { ChartOptions, ChartType } from "./components/Chart";
 import { theme } from "./theme";
-import { assertUnreachable, getNamedSheet, makeA1 } from "./utils";
 
 /**
  * TODO: Biome stuff
  * - turn off requiring reason for suppresions if possible
- * - turn of type-only import strictness
  */
 
 export enum ChartSourceFormat {
@@ -133,47 +131,4 @@ export const allCyclesAggChartOpts: ChartOptions<ChartType.Bar> = {
     format: "currency",
     gridlines: { color: theme.colors.gridlines },
   },
-};
-
-export const getChartSourceRanges = (
-  source: ChartSourceDef,
-  blockIndex = 0,
-) => {
-  const sourceSheet = getNamedSheet(source.sheetName);
-
-  let dataRowStart: number;
-  let dataRowEnd: number | undefined;
-
-  const { colStart, colEnd, rowStart, takeRows, format } = source;
-
-  switch (format) {
-    case ChartSourceFormat.Single: {
-      dataRowStart = rowStart + 1;
-      dataRowEnd = takeRows ? dataRowStart + takeRows - 1 : undefined;
-      break;
-    }
-    case ChartSourceFormat.Stacked: {
-      const { blockSize, lookaheadRowCount, lookbehindRowCount } = source;
-
-      const baseRowCount = takeRows ? takeRows : blockSize;
-
-      dataRowStart = rowStart + 1 + blockIndex * blockSize;
-      dataRowEnd = dataRowStart + baseRowCount - 1;
-
-      if (lookbehindRowCount && blockIndex > 0)
-        dataRowStart -= lookbehindRowCount;
-      if (lookaheadRowCount) dataRowEnd += lookaheadRowCount;
-      break;
-    }
-    default:
-      throw assertUnreachable(source);
-  }
-
-  const headerRangeA1 = makeA1([colStart, rowStart], [colEnd, rowStart]);
-  const dataRangeA1 = makeA1([colStart, dataRowStart], [colEnd, dataRowEnd]);
-
-  return {
-    headerRange: sourceSheet.getRange(headerRangeA1),
-    dataRange: sourceSheet.getRange(dataRangeA1),
-  };
 };

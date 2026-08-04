@@ -1,8 +1,12 @@
 import pixelWidth from "string-pixel-width";
-import { pxToColSpan, pxToRowSpan } from "@/layout";
+import { pxToColSpan, pxToRowSpan } from "@/layout-config";
+import { debugLog } from "@/logging";
 import { RenderContext } from "@/render-context";
+import { applyStyles, Styles } from "@/styles";
+import { getScratchSheet } from "@/utils";
 
-const INNATE_CELL_H_PAD_PX = 4;
+const INNATE_CELL_PAD_X_PX = 3;
+const INNATE_CELL_PAD_Y_PX = 2.5;
 
 const supportedFonts = [
   "andale mono",
@@ -24,65 +28,121 @@ const supportedFonts = [
   "quantify",
 ] as const;
 
-const resolveFontFamily = (context: RenderContext) => {
-  const family = context.renderPointer.getFontFamily().toLowerCase();
-  return supportedFonts.find((f) => f === family) ?? "arial";
+const resolveFontFamily = (ctx: RenderContext, styles?: Styles) => {
+  const family = styles?.fontFamily ?? ctx.renderPointer.getFontFamily();
+  const normalized = family.toLowerCase();
+
+  return supportedFonts.find((f) => f === normalized) ?? "arial";
 };
 
-const getFontSizePx = (context: RenderContext) => {
-  const sizePt = context.renderPointer.getFontSize();
-  const sizePx = sizePt * (96 / 72);
-
-  return sizePx;
+const resolveFontSizePx = (ctx: RenderContext, styles?: Styles) => {
+  const sizePt = styles?.fontSize ?? ctx.renderPointer.getFontSize();
+  return sizePt * (96 / 72);
 };
 
-const getTextWidth = (context: RenderContext, text: string) => {
-  // TODO: do we need to read off pointer, or can we pass from known values? can we decouple from context? should we?
-  const size = getFontSizePx(context);
-  const weight = context.renderPointer.getFontWeight();
-  const style = context.renderPointer.getFontStyle();
-  const font = resolveFontFamily(context);
+// TODO: thinking this might best live in the actual cell component in the event that
+// there are potential intermediaries? this styles-then-applied fallback assumes no
+// additional styles applied on the way down the component tree
+export const resolvePixelWidthLibParams = (
+  ctx: RenderContext,
+  styles?: Styles,
+): Required<pixelWidth.Settings> => ({
+  font: resolveFontFamily(ctx, styles),
+  size: resolveFontSizePx(ctx, styles),
+  bold: styles?.bold ?? ctx.renderPointer.getFontWeight() === "bold",
+  italic: styles?.italic ?? ctx.renderPointer.getFontStyle() === "italic",
+});
 
-  const textWidth = pixelWidth(text, {
-    font,
-    size,
-    bold: weight === "bold",
-    italic: style === "italic",
-  });
+const innatePadXPx = 2 * INNATE_CELL_PAD_X_PX;
+const innatePadYPx = 2 * INNATE_CELL_PAD_Y_PX;
 
-  return textWidth;
+const estimateTextRenderWidth = (
+  ctx: RenderContext,
+  text: string,
+  styles?: Styles,
+) => {
+  const resolvedParams = resolvePixelWidthLibParams(ctx, styles);
+  return pixelWidth(text, resolvedParams) + 2 * INNATE_CELL_PAD_X_PX;
 };
 
 // TODO: test dropping half of 5 px addition when vAlign is top or bottom?
-const estimateTextRenderHeight = (context: RenderContext, text: string) => {
+const estimateTextRenderHeight = (
+  ctx: RenderContext,
+  text: string,
+  styles?: Styles,
+) => {
   // TODO: scope to near context, e.g. fixed cols, offset render in row, etc
-  const boundingWidthPx = context.contentRangePxWidth;
-  const fontSizePt = context.renderPointer.getFontSize();
-  const textWidthPx = getTextWidth(context, text);
+  const boundingWidthPx = ctx.contentRangePxWidth - innatePadXPx;
+  const resolvedStyles = resolvePixelWidthLibParams(ctx, styles); // TODO: bug, pxWidth style keys - centralize
+
+  const lineHeightPx = Math.round(resolvedStyles.size * 1.2);
+  const textWidthPx = pixelWidth(text, resolvedStyles);
 
   const lineCount = Math.max(1, Math.ceil(textWidthPx / boundingWidthPx));
-
-  const lineHeightPx = Math.round(fontSizePt * 1.6);
 
   return {
     lineCount,
     lineHeightPx,
-    textHeightPx: lineCount * lineHeightPx + 5,
+    textHeightPx: lineCount * lineHeightPx + innatePadYPx,
   };
 };
 
-export const getTextRenderRowCount = (context: RenderContext, text: string) => {
-  const { textHeightPx } = estimateTextRenderHeight(context, text);
-  return pxToRowSpan(textHeightPx, context.renderPointer.getRow());
+export const getTextRenderRowCount = (
+  ctx: RenderContext,
+  text: string,
+  styles?: Styles,
+) => {
+  const { textHeightPx } = estimateTextRenderHeight(ctx, text, styles);
+  return pxToRowSpan(textHeightPx, ctx);
 };
 
-export const getTextRenderColCount = (context: RenderContext, text: string) => {
-  const { lineCount } = estimateTextRenderHeight(context, text);
+/** TODO: this should be refactored to use direct constraints on render cell request like
+ *        bounding - should be the most accurate render space calc.
+ *
+ *        quick fix atm for replacing `string-pixel-width` library's glyph-based approximation
+ *
+ *        also... as currently written, this is good, but very slow - perhaps opt-in on a
+ *        per-component basis?
+ */
+const measureTextWidthScratchSheet = (
+  ctx: RenderContext,
+  text: string,
+  styles: Styles = {},
+) => {
+  const scratchSheet = getScratchSheet();
+  const sourceRangeStyle = ctx.renderPointer.getTextStyle();
 
-  if (lineCount > 1) return context.contentRangeColCount;
+  const testRange = scratchSheet
+    .getRange(1, 1)
+    .setTextStyle(sourceRangeStyle)
+    .setValue(text);
+  applyStyles(testRange, styles);
 
-  const textWidthPx = getTextWidth(context, text);
-  const withInnatePadding = textWidthPx + 2 * INNATE_CELL_H_PAD_PX;
+  return scratchSheet.autoResizeColumn(1).getColumnWidth(1);
+};
 
-  return pxToColSpan(withInnatePadding, context.renderPointer.getColumn());
+export const getTextRenderColCount = (
+  ctx: RenderContext,
+  text: string,
+  styles?: Styles,
+  precise: boolean = false,
+  debug: boolean = false,
+) => {
+  const { lineCount } = estimateTextRenderHeight(ctx, text, styles);
+
+  if (lineCount > 1) return ctx.contentRangeColCount;
+
+  const widthPx = precise
+    ? measureTextWidthScratchSheet(ctx, text, styles)
+    : estimateTextRenderWidth(ctx, text, styles);
+
+  if (debug) {
+    debugLog({
+      text,
+      styles,
+      widthPx,
+    });
+  }
+
+  return pxToColSpan(widthPx, ctx);
 };

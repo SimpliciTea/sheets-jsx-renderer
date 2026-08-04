@@ -1,4 +1,3 @@
-import { debugPaintRenderBoxes, getDebugRenderBoxColor } from "@/debug-toggles";
 import { ComponentFn, getAvailableColSpace } from "@/render-context";
 import { applyStyles, Styles } from "@/styles";
 import { theme } from "@/theme";
@@ -8,34 +7,44 @@ import {
 } from "@/utils/text-render-metrics";
 
 type LinkProps = {
-  label: string | number;
   href: string;
   styles?: Styles;
   colCount?: number;
   debug?: boolean;
+  preciseMeasure?: boolean;
+  children: string | number;
 };
 
 // TODO: work theming into new render component pattern
 // TODO: as primitive, should perhaps just be RichText()?
-export const Link: ComponentFn<LinkProps> = (props) => (context) => {
+export const Link: ComponentFn<LinkProps> = (props, ctx) => {
+  const { children: label } = props;
+
   const resolvedStyles = {
     fontSize: 10,
     color: theme.colors.sidebarLink, // TODO - region/default/inheritance w/e?
-    wrap: true,
     fontLine: "underline",
+    wrap: props.styles?.wrap ?? false,
     ...props.styles,
   } as const;
 
-  const compiledTextStyle = applyStyles(context.renderPointer, resolvedStyles);
+  const compiledTextStyle = applyStyles(ctx.renderPointer, resolvedStyles);
 
-  const parsedLabel = props.label.toString();
+  const parsedLabel = label.toString();
 
   const colCount =
-    props.colCount ?? getTextRenderColCount(context, parsedLabel);
-  const rowCount = getTextRenderRowCount(context, parsedLabel);
+    props.colCount ??
+    getTextRenderColCount(
+      ctx,
+      parsedLabel,
+      resolvedStyles,
+      props.preciseMeasure,
+      props.debug,
+    );
+  const rowCount = getTextRenderRowCount(ctx, parsedLabel, resolvedStyles);
 
-  if (context.orientation === "row" && !props.styles?.wrap) {
-    if (getAvailableColSpace(context) < colCount) {
+  if (ctx.orientation === "row" && !resolvedStyles?.wrap) {
+    if (getAvailableColSpace(ctx) < colCount) {
       throw new Error("Non-Wrapping Text cannot fit in parent row");
     }
   }
@@ -46,18 +55,9 @@ export const Link: ComponentFn<LinkProps> = (props) => (context) => {
     .setTextStyle(compiledTextStyle)
     .build();
 
-  context.renderPointer
-    .offset(0, 0, rowCount, colCount)
-    .merge()
-    .setBackground(
-      debugPaintRenderBoxes
-        ? getDebugRenderBoxColor(context.renderBoxDepth + 1)
-        : null,
-    )
-    .setRichTextValue(richText);
-
-  return {
-    renderedRowCount: rowCount,
-    renderedColCount: colCount,
-  };
+  return (
+    <cell styles={resolvedStyles} colCount={colCount} rowCount={rowCount}>
+      {richText}
+    </cell>
+  );
 };

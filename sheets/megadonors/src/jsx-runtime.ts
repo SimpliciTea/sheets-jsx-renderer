@@ -1,17 +1,15 @@
-import { CellProps, cell } from "./components/Text";
+import { CellProps, cell } from "./intrinsics/cell";
 import {
   ComponentFn,
   IntrinsicComponentFn,
   RenderFn,
-  ScalarValue,
+  RenderNode,
+  renderNode,
 } from "./render-context";
-import { assertUnreachable } from "./utils";
-
-export type JsxNode = RenderFn | JsxNode[] | ScalarValue | undefined;
 
 declare global {
   namespace JSX {
-    export type Element = RenderFn;
+    export type Element = RenderNode;
 
     export type ElementChildrenAttribute = {
       // biome-ignore lint/complexity/noBannedTypes: *
@@ -24,56 +22,54 @@ declare global {
   }
 }
 
+/**
+ * TODO: considering dropping the "Intrinsic" naming here and swapping to something like
+ *       "ValueComponent" for the basic elements which do the actual rendering a value to
+ *       a sheet cell? I like the lowercase element semantics provided but Intrinsic not
+ *       quite hitting right, as they are application space components still...
+ */
+
+type IntrinsicElementRegistry = {
+  [K in keyof JSX.IntrinsicElements]: IntrinsicComponentFn<
+    JSX.IntrinsicElements[K]
+  >;
+};
+
 const intrinsicElements = {
   cell: cell,
-} as const satisfies Record<
-  keyof JSX.IntrinsicElements,
-  IntrinsicComponentFn<any>
->;
+} as const satisfies IntrinsicElementRegistry;
 
 type IntrinsicElementTag = keyof typeof intrinsicElements;
 
-const flattenChildren = (node: JsxNode): RenderFn[] => {
-  if (!node) return [];
+/**
+ * for `jsx()` fn, runtime type narrowing in-function with generics would still require
+ * type assertion; opting for `any` esc hatch with overload call signatures instead
+ */
 
-  if (Array.isArray(node)) return node.flatMap(flattenChildren);
+export function jsx<T extends IntrinsicElementTag>(
+  type: T,
+  props: NoInfer<JSX.IntrinsicElements[T]>,
+): RenderFn;
 
-  return [node];
-};
+export function jsx<T extends object>(
+  type: ComponentFn<T>,
+  props: NoInfer<T>,
+): RenderFn;
 
-type RuntimeComponentProps = { children?: JsxNode };
-type RuntimeIntrinsicProps = { children?: ScalarValue };
-
-const isIntrinsicElementTag = (
-  value: string | ComponentFn<any>,
-): value is IntrinsicElementTag => typeof value === "string";
-
-export const jsx = <
-  K extends object,
-  T extends (IntrinsicElementTag & {}) | ComponentFn<K>,
->(
-  nameOrComponent: T,
-  props: K & (RuntimeComponentProps | RuntimeIntrinsicProps),
-): RenderFn => {
-  const { children, ...rest } = props;
-
-  if (isIntrinsicElementTag(nameOrComponent)) {
-    switch (nameOrComponent) {
-      case "cell":
-        return intrinsicElements[nameOrComponent](props);
-      default:
-        assertUnreachable(nameOrComponent);
-    }
-    const intrinsic = intrinsicElements[nameOrComponent as IntrinsicElementTag];
-    return intrinsic(rest as (typeof IntrinsicElements)[]);
+export function jsx(
+  // biome-ignore-start lint/suspicious/noExplicitAny: *
+  type: IntrinsicElementTag | ComponentFn,
+  props: any,
+  // biome-ignore-end lint/suspicious/noExplicitAny: *
+): RenderFn {
+  if (typeof type === "string") {
+    return (context) => intrinsicElements[type](props, context);
   }
 
-  const component =
-    typeof nameOrComponent === "function"
-      ? nameOrComponent
-      : intrinsicElements[nameOrComponent];
-
-  return component({ ...(rest as T), children: flattenChildren(children) });
-};
+  return (context) => {
+    const node = type(props, context);
+    return renderNode(node, context);
+  };
+}
 
 export const jsxs = jsx;

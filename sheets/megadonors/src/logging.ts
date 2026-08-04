@@ -2,6 +2,7 @@ import { RenderContext } from "./render-context";
 
 /** TODO:
  * - LogLevel named loggers
+ * - organize/centralize logging better
  */
 
 type StructuredEntry = { message: string; payload: Record<string, unknown> };
@@ -9,7 +10,7 @@ type StringifiedEntry = string[];
 
 export type LogEntry = StructuredEntry | StringifiedEntry;
 
-export let runLogs: LogEntry[] | undefined = undefined;
+export const runLogs: LogEntry[] = [];
 
 // helper to log in a format where obj property order survives runtime serializatino boundary
 const stringifyEntry = ({ message, payload }: StructuredEntry) => [
@@ -28,8 +29,6 @@ export const debugLog = (
   payload: Record<string, unknown>,
   stringifyRunLogEntry = false,
 ) => {
-  if (!runLogs) runLogs = [];
-
   const message =
     typeof payload.message === "string" ? payload.message : "debug-log-sheets";
 
