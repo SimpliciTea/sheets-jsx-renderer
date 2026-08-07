@@ -1,4 +1,5 @@
 import {
+  applyRegionFormatting,
   getLayoutRegionDef,
   getLayoutRegionRange,
   LayoutRegionSlug,
@@ -45,6 +46,7 @@ export const LayoutRegion: ComponentFn<LayoutRegionProps> = ({
   const range = getLayoutRegionRange(coverSheet, regionSlug, props.debug);
 
   wipeRange(range);
+  applyRegionFormatting(coverSheet, regionSlug);
 
   return withNewRenderContext({
     ...props,

@@ -77,11 +77,16 @@ export const top40ChartOpts: ChartOptions<ChartType.Bar> = {
   legend: { position: "none" },
   hAxis: {
     title: "Amount",
-    format: "currency",
     textStyle: { fontSize: 10, color: theme.colors.textPrimary },
     titleTextStyle: { fontSize: 10, color: theme.colors.textPrimaryMuted },
     gridlines: { color: theme.colors.gridlines },
     viewWindow: { min: 0, max: 300_000_000 },
+    ticks: [
+      { v: 0, f: "$0" },
+      { v: 100_000_000, f: "$100m" },
+      { v: 200_000_000, f: "$200m" },
+      { v: 300_000_000, f: "$300m" },
+    ],
   },
   vAxis: {
     showTextEvery: 1,
@@ -104,7 +109,7 @@ export const top100AggChartOpts: ChartOptions<ChartType.Column> = {
   bar: { groupWidth: "92%" },
   vAxis: {
     title: "Amount",
-    format: "currency",
+    format: "short",
     textStyle: { fontSize: 10, color: theme.colors.textPrimary },
     titleTextStyle: { fontSize: 10, color: theme.colors.textPrimaryMuted },
     gridlines: { color: theme.colors.gridlines },
@@ -128,7 +133,7 @@ export const allCyclesAggChartOpts: ChartOptions<ChartType.Bar> = {
   },
   hAxis: {
     title: "Amount",
-    format: "currency",
+    format: "short",
     gridlines: { color: theme.colors.gridlines },
   },
 };

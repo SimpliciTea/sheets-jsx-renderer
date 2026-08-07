@@ -9,7 +9,7 @@ import { ComponentFn } from "@/render-context";
 import { theme } from "@/theme";
 import { getColValuesFromRange, getNamedSheet } from "@/utils";
 import { Chart, ChartType, getChartSourceRanges } from "./Chart";
-import { HStack, LayoutRegion, VStack } from "./Layout";
+import { HStack, LayoutRegion, VStack } from "./LayoutRegion";
 import { Text } from "./Text";
 
 export const Content: ComponentFn = () => (

@@ -1,10 +1,14 @@
-import { Dashboard } from "./components/Dashboard";
 import { KnownError } from "./errors";
-import { RenderContext, renderRoot } from "./render-context";
+import { debugLog } from "./logging";
+import { RenderContext } from "./render-context";
 import { HAlign, VAlign } from "./styles";
 import { theme } from "./theme";
 import { ColA } from "./types";
-import { colAToN, getCoverSheet, typedKeys } from "./utils";
+import { colAToN, typedKeys } from "./utils";
+
+/** TODO:
+ * - capacity to set up parallel projects, one for dev, one for publish?
+ */
 
 /**
  * Notes/thoughts:
@@ -117,40 +121,18 @@ let colWidthsTailUnbounded = false;
 let rowHeightsTailUnbounded = false;
 
 // TODO: diff existing layout dims
-export const applyDashboardLayout = () => {
+export const applyDashboardLayout = (sheet: Sheet) => {
   const { colSpans, rowSpans } = parseLayoutConfig();
 
-  const coverSheet = getCoverSheet();
-  // const testbedSheet = getNamedSheet("Testbed");
+  applyAxisSizing(sheet, colSpans, rowSpans);
+  const didAdjust = calibrateSheetSize(sheet);
+  if (didAdjust) applyAxisSizing(sheet, colSpans, rowSpans);
 
-  clearAppliedSheetFormatting(coverSheet);
-
-  applyAxisSizing(coverSheet, colSpans, rowSpans);
-
-  const didAdjust = calibrateSheetSize(coverSheet);
-  if (didAdjust) applyAxisSizing(coverSheet, colSpans, rowSpans);
-
-  applyGlobalFormatting(coverSheet);
+  applyGlobalFormatting(sheet);
 
   for (const slug of typedKeys(layoutRegionConfig)) {
-    applyRegionFormatting(coverSheet, slug);
+    applyRegionFormatting(sheet, slug);
   }
-
-  clearAllCharts(coverSheet);
-  // renderSidebarContent();
-  renderDashboard();
-};
-
-export const renderDashboard = () => {
-  renderRoot(<Dashboard />);
-};
-
-export const renderFoo = () => {
-  renderRoot(
-    <cell colCount={5} rowCount={3}>
-      foo
-    </cell>,
-  );
 };
 
 /**
@@ -238,26 +220,6 @@ const calibrateSheetSize = (sheet: Sheet) => {
   }
 
   return didAdjust;
-};
-
-export const clearAllCharts = (sheet: Sheet) => {
-  const existingCharts = sheet.getCharts();
-
-  // TODO: probably find a way to make sure we're only removing charts we own?
-  //       OR always wipe everything so builds are just deterministic for cover sheet always?
-
-  // const cycleCharts = existingCharts.filter((chart) => {
-  //   const title = chart.getOptions().get("title");
-  //   return [
-  //     "Top 40 Individual Megadonors",
-  //     "Totals from Top 100 Individuals",
-  //   ].includes(title);
-  // });
-
-  // clear existing cycle charts
-  for (const chart of existingCharts) {
-    sheet.removeChart(chart);
-  }
 };
 
 const makeSparseSizeLookupArray = (
@@ -469,9 +431,6 @@ const applyAxisSizing = (
   colTuples: AxisSpan[],
   rowTuples: AxisSpan[],
 ) => {
-  // reset to baseline first
-  clearAppliedSheetFormatting(sheet);
-
   // then apply currently configured layout
   for (const { start, span, size } of colTuples) {
     const resolvedSpan = span ? span : sheet.getMaxColumns() - start + 1;
@@ -506,15 +465,15 @@ export const getLayoutRegionRange = (
     : sheetColCount - colSpan.start + 1;
 
   if (debug) {
-    // debugLog({
-    //   message: `[LAYOUT_REGION] ${slug ?? "*"}: getLayoutRegionRange()`,
-    //   defRowSpan: rowSpan,
-    //   defColSpan: colSpan,
-    //   sheetRowCount,
-    //   sheetColCount,
-    //   resolvedRowCount,
-    //   resolvedColCount,
-    // });
+    debugLog({
+      message: `[LAYOUT_REGION] ${slug ?? "*"}: getLayoutRegionRange()`,
+      defRowSpan: rowSpan,
+      defColSpan: colSpan,
+      sheetRowCount,
+      sheetColCount,
+      resolvedRowCount,
+      resolvedColCount,
+    });
   }
 
   return sheet.getRange(
@@ -553,24 +512,6 @@ export const getLayoutRegionContentRange = (
   return sheet.getRange(rowStart, colStart, rowSpanLength, colSpanLength);
 };
 
-const getWholeSheetRange = (sheet: Sheet) => {
-  return sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns());
-};
-
-// reset everything to baseline
-const clearAppliedSheetFormatting = (sheet: Sheet) => {
-  sheet.clearFormats();
-  sheet.setFrozenRows(0);
-  sheet.setFrozenColumns(0);
-  sheet.setHiddenGridlines(!theme.settings.gridlinesVisible);
-  sheet.setColumnWidths(1, sheet.getMaxColumns(), DEFAULT_COL_WIDTH);
-  sheet.setRowHeightsForced(1, sheet.getMaxRows(), DEFAULT_ROW_HEIGHT);
-  sheet.clearContents();
-
-  const wholeSheetRange = getWholeSheetRange(sheet);
-  wholeSheetRange.breakApart();
-};
-
 // apply sheet-wide theme settings
 const applyGlobalFormatting = (sheet: Sheet) => {
   sheet.setHiddenGridlines(!theme.settings.gridlinesVisible);
@@ -578,7 +519,7 @@ const applyGlobalFormatting = (sheet: Sheet) => {
 
 // apply region-specific formatting
 // TODO: replace with styling helpers
-const applyRegionFormatting = (sheet: Sheet, slug: LayoutRegionSlug) => {
+export const applyRegionFormatting = (sheet: Sheet, slug: LayoutRegionSlug) => {
   const region = getLayoutRegionDef(slug);
   const range = getLayoutRegionRange(sheet, slug);
 

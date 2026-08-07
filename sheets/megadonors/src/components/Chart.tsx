@@ -50,6 +50,7 @@ type CommonAxisOptions = {
 type ContinuousAxisOptions = CommonAxisOptions & {
   format?: AxisFormat;
   gridlines?: GridlineOptions;
+  ticks?: { v: number; f: string }[];
   minorGridlines?: GridlineOptions;
   logScale?: boolean;
   minValue?: number;
@@ -91,6 +92,7 @@ type BarChartOptions = CommonBarAndColumnChartOptions & {
   hAxes?: ContinuousAxisOptions[];
   vAxis?: DiscreteAxisOptions;
   vAxes?: never;
+  theme?: "maximized";
 };
 
 type ColumnChartOptions = CommonBarAndColumnChartOptions & {

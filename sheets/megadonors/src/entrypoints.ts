@@ -1,6 +1,6 @@
+import { renderContent, renderDashboard, renderSidebar } from ".";
 import { renderTreeLogs } from "./debug-toggles";
 import { KnownError } from "./errors";
-import { applyDashboardLayout, renderDashboard } from "./layout-config";
 import { LogEntry, runLogs } from "./logging";
 
 /**
@@ -56,6 +56,7 @@ const exposeEntrypoints = (entrypoints: Record<string, () => unknown>) => {
 };
 
 exposeEntrypoints({
-  applyDashboardLayout,
   renderDashboard,
+  renderSidebar,
+  renderContent,
 });

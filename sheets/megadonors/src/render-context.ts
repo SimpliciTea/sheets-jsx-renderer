@@ -50,7 +50,7 @@ export type HasValidJsxChilren<T extends object = object> =
       : false
     : true;
 
-export type ComponentFn<T extends object = object> =
+export type ComponentFn<T extends object = Record<string, never>> =
   HasValidJsxChilren<T> extends true
     ? (props: T, context: RenderContext) => RenderNode
     : never;

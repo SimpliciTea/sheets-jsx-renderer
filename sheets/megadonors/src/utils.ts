@@ -109,7 +109,7 @@ export const assertUnreachable = (value: never): never => {
 };
 
 export const wipeRange = (range: Range) => {
-  range.clearContent();
+  range.clear();
   range.breakApart();
 };
 
@@ -150,4 +150,47 @@ export const getIncrementingId = (slug?: string) => {
 
   if (!idsBySlug[slug]) idsBySlug[slug] = 0;
   return ++idsBySlug[slug];
+};
+
+export const clearAllCharts = (sheet: Sheet) => {
+  const existingCharts = sheet.getCharts();
+
+  // TODO: probably find a way to make sure we're only removing charts we own?
+  //       OR always wipe everything so builds are just deterministic for cover sheet always?
+
+  // const cycleCharts = existingCharts.filter((chart) => {
+  //   const title = chart.getOptions().get("title");
+  //   return [
+  //     "Top 40 Individual Megadonors",
+  //     "Totals from Top 100 Individuals",
+  //   ].includes(title);
+  // });
+
+  // clear existing cycle charts
+  for (const chart of existingCharts) {
+    sheet.removeChart(chart);
+  }
+};
+
+export const getWholeSheetRange = (sheet: Sheet) => {
+  return sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns());
+};
+
+export const clearAppliedSheetFormatting = (sheet: Sheet) => {
+  sheet.clearFormats();
+  sheet.setFrozenRows(0);
+  sheet.setFrozenColumns(0);
+  sheet.setHiddenGridlines(false);
+  sheet.setColumnWidths(1, sheet.getMaxColumns(), 100);
+  sheet.setRowHeightsForced(1, sheet.getMaxRows(), 21);
+  sheet.clearContents();
+
+  const wholeSheetRange = getWholeSheetRange(sheet);
+  wholeSheetRange.breakApart();
+};
+
+// reset everything to baseline
+export const wipeSheet = (sheet: Sheet) => {
+  clearAllCharts(sheet);
+  clearAppliedSheetFormatting(sheet);
 };
