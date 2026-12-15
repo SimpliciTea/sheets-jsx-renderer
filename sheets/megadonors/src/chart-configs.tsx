@@ -38,8 +38,8 @@ export const chartSources = {
   top40Series: {
     sheetName: "Chart Sources",
     format: ChartSourceFormat.Stacked,
-    colStart: "Q",
-    colEnd: "T",
+    colStart: "R",
+    colEnd: "U",
     rowStart: 2,
     blockSize: 100,
     takeRows: 40,
@@ -47,8 +47,8 @@ export const chartSources = {
   top100AggSeries: {
     sheetName: "Chart Sources",
     format: ChartSourceFormat.Stacked,
-    colStart: "V",
-    colEnd: "Y",
+    colStart: "W",
+    colEnd: "Z",
     rowStart: 2,
     blockSize: 1,
     lookaheadRowCount: 1,
@@ -61,6 +61,8 @@ export const chartSources = {
     rowStart: 2,
   },
 } as const satisfies Record<string, ChartSourceDef>;
+
+const top40WindowMax = 450_000_000;
 
 // TODO: dedupe chart opts, ergo wrapper, themed defaults, etc
 export const top40ChartOpts: ChartOptions<ChartType.Bar> = {
@@ -80,7 +82,7 @@ export const top40ChartOpts: ChartOptions<ChartType.Bar> = {
     textStyle: { fontSize: 10, color: theme.colors.textPrimary },
     titleTextStyle: { fontSize: 10, color: theme.colors.textPrimaryMuted },
     gridlines: { color: theme.colors.gridlines },
-    viewWindow: { min: 0, max: 300_000_000 },
+    viewWindow: { min: 0, max: top40WindowMax },
     ticks: [
       { v: 0, f: "$0" },
       { v: 100_000_000, f: "$100m" },
@@ -93,6 +95,8 @@ export const top40ChartOpts: ChartOptions<ChartType.Bar> = {
     textStyle: { fontSize: 10, color: theme.colors.textPrimary },
   },
 };
+
+const top100WindowMax = 2_700_000_000;
 
 export const top100AggChartOpts: ChartOptions<ChartType.Column> = {
   useFirstColumnAsDomain: true,
@@ -113,7 +117,7 @@ export const top100AggChartOpts: ChartOptions<ChartType.Column> = {
     textStyle: { fontSize: 10, color: theme.colors.textPrimary },
     titleTextStyle: { fontSize: 10, color: theme.colors.textPrimaryMuted },
     gridlines: { color: theme.colors.gridlines },
-    viewWindow: { min: 0, max: 2_500_000_000 },
+    viewWindow: { min: 0, max: top100WindowMax },
   },
   hAxis: {
     textStyle: { fontSize: 9, color: theme.colors.textPrimary },

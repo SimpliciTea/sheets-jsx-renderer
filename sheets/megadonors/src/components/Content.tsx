@@ -12,7 +12,11 @@ import { Chart, ChartType, getChartSourceRanges } from "./Chart";
 import { HStack, LayoutRegion, VStack } from "./LayoutRegion";
 import { Text } from "./Text";
 
-export const Content: ComponentFn = () => (
+type ContentProps = {
+  latestYear: number;
+};
+
+export const Content: ComponentFn<ContentProps> = ({ latestYear }) => (
   <LayoutRegion regionSlug={"content"} gutter={3}>
     {/* Page Header */}
     <VStack>
@@ -26,21 +30,24 @@ export const Content: ComponentFn = () => (
       </Text>
     </VStack>
 
+    <Text styles={{ bold: true }}>NOTE: Click a chart to enable tooltips</Text>
+
     <HStack gutter={1}>
       <CycleChartSeries />
-      <AllCyclesAggChartBlock />
+      <AllCyclesAggChartBlock latestYear={latestYear} />
     </HStack>
   </LayoutRegion>
 );
 
-const CycleChartSeries = () => {
+// TODO: pull years from named range or data sheets directly
+const CycleChartSeries: ComponentFn = () => {
   const cycleYears = getColValuesFromRange<number>(
-    getNamedSheet("Metadata").getRange("B2:B9"),
+    getNamedSheet("Metadata").getRange("B2:B10"),
     1,
   );
 
   return (
-    <VStack gutter={3}>
+    <VStack gutter={6}>
       {cycleYears.map((cycleYear, i) => (
         <CycleChartBlock cycleYear={cycleYear} cycleIndex={i} />
       ))}
@@ -65,7 +72,6 @@ type ChartBlockProps = {
   cycleIndex: number;
 };
 
-// TODO: Inspect and Fix values, e.g. Elon's 2024 row shows $200 mil should be $290 mil, etc.
 export const CycleChartBlock: ComponentFn<ChartBlockProps> = (
   { cycleYear, cycleIndex, slug, debug },
   ctx,
@@ -103,20 +109,21 @@ export const CycleChartBlock: ComponentFn<ChartBlockProps> = (
 };
 
 type AllCyclesAggChartBlockProps = {
+  latestYear: number;
   slug?: string;
   debug?: boolean;
 };
 
 export const AllCyclesAggChartBlock: ComponentFn<
   AllCyclesAggChartBlockProps
-> = ({ slug, debug }, ctx) => {
+> = ({ latestYear, slug, debug }, ctx) => {
   const sourceRanges = getChartSourceRanges(chartSources.allCyclesAgg);
+
+  const headerText = `All Cycles (2010-${latestYear}) Aggregate, By Contributor (${latestYear} Dollars)`;
 
   return (
     <VStack slug={slug} padX={1} debug={debug}>
-      <ChartHeader>
-        All Cycles (2010-2024) Aggregate, By Contributor (2024 Dollars)
-      </ChartHeader>
+      <ChartHeader>{headerText}</ChartHeader>
 
       <Chart
         type={ChartType.Bar}

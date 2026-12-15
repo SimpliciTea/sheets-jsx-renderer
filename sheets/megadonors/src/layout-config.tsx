@@ -145,7 +145,7 @@ export const applyDashboardLayout = (sheet: Sheet) => {
  */
 const targetSheetSizePx = {
   width: 2533,
-  height: 6000,
+  height: 6600,
 };
 
 const calibrateSheetSize = (sheet: Sheet) => {
