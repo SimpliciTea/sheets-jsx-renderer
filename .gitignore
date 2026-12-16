@@ -24,3 +24,4 @@ _dist
 _remote
 .secrets
 .terraform
+.DS_Store
