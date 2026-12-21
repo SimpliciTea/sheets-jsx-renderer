@@ -4,13 +4,14 @@ Build & Deploy Google Sheets dashboards [like this](https://docs.google.com/spre
 
 <img width="1728" height="891" alt="image" src="https://github.com/user-attachments/assets/1cf949e9-cf7a-47eb-8894-aa8e36425623" />
 
+
 In a familiar box model like this:
 
 [debug-render.webm](https://github.com/user-attachments/assets/452250b6-17b8-4597-8594-541877b99975)
 
 With familiar, componentized, local code like this:
 
-```
+```tsx
 type SidebarProps = {
   latestYear: number;
 };
