@@ -6,7 +6,7 @@ Build & Deploy Google Sheets dashboards [like this](https://docs.google.com/spre
 
 In a familiar box model like this:
 
-![Render pass with debug boxes drawn](assets/debug-render.webm)
+[debug-render.webm](https://github.com/user-attachments/assets/452250b6-17b8-4597-8594-541877b99975)
 
 With familiar, componentized, local code like this:
 
